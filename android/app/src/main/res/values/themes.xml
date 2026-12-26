@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.NicoIA" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#0b0e14</item>
+        <item name="android:statusBarColor">#121824</item>
+        <item name="android:navigationBarColor">#121824</item>
+    </style>
+</resources>
