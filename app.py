@@ -50,7 +50,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("nico_ia")
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 
 _groq_env = (os.getenv("GROQ_API_KEY") or "").strip()
 _gemini_legacy_env = (os.getenv("GEMINI_API_KEY") or "").strip()
@@ -124,6 +124,9 @@ PDF_CACHE_MAX_ITEMS = 25
 
 WEATHER_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 WEATHER_CACHE_TTL_SECONDS = 300
+
+DOLLAR_CACHE: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+DOLLAR_CACHE_TTL_SECONDS = 180
 
 DIAG_STATE: Dict[str, Any] = {
     "started_at": datetime.now(ARG_TZ).strftime("%Y-%m-%d %H:%M:%S"),
@@ -484,7 +487,7 @@ def normalize_image_data_uri(raw_b64: str, max_side: int = 1280) -> Optional[str
 
 
 def extract_document_details(file_b64: str, filename: str) -> Dict[str, Any]:
-    """Extrae texto completo y metadatos (páginas, palabras) de PDF, DOCX o texto plano."""
+    """Extrae texto completo (hasta 300 páginas) y metadatos de PDF, DOCX o texto plano."""
     try:
         payload = file_b64.split(",", 1)[1] if "," in file_b64 else file_b64
         file_bytes = base64.b64decode(payload)
@@ -495,7 +498,7 @@ def extract_document_details(file_b64: str, filename: str) -> Dict[str, Any]:
         if ext == "pdf":
             reader = pypdf.PdfReader(io.BytesIO(file_bytes))
             page_count = len(reader.pages)
-            for idx, page in enumerate(reader.pages):
+            for idx, page in enumerate(reader.pages[:300]):
                 txt = (page.extract_text() or "").strip()
                 if txt:
                     parts.append(f"--- Página {idx + 1} ---\n{txt}")
@@ -518,17 +521,16 @@ def extract_document_details(file_b64: str, filename: str) -> Dict[str, Any]:
             parts.append(text_raw)
 
         full_text = "\n".join(parts).strip()
-        # Límite generoso por archivo (28.000 chars) para trabajar con varios PDFs juntos
-        truncated = len(full_text) > 28000
-        kept_text = full_text[:28000]
         return {
             "filename": filename,
             "page_count": page_count,
             "char_count": len(full_text),
             "word_count": len(full_text.split()),
-            "truncated": truncated,
-            "text": kept_text,
-            "ok": bool(kept_text),
+            "truncated": False,
+            "is_summarized": False,
+            "chunks_processed": 1,
+            "text": full_text,
+            "ok": bool(full_text),
         }
     except Exception as exc:
         logger.error("Error extrayendo texto de %s: %s", filename, exc)
@@ -538,10 +540,110 @@ def extract_document_details(file_b64: str, filename: str) -> Dict[str, Any]:
             "char_count": 0,
             "word_count": 0,
             "truncated": False,
+            "is_summarized": False,
+            "chunks_processed": 0,
             "text": "",
             "ok": False,
             "error": str(exc),
         }
+
+
+def _split_text_into_chunks(text: str, chunk_size: int = 10500, max_chunks: int = 12) -> List[str]:
+    """Divide documentos largos respetando cortes de página o párrafo."""
+    if len(text) <= chunk_size:
+        return [text]
+
+    sections = re.split(r"(?=--- Página \d+ ---)", text)
+    if len(sections) <= 1:
+        sections = text.split("\n\n")
+
+    chunks: List[str] = []
+    buf: List[str] = []
+    buf_len = 0
+    for sec in sections:
+        sec_len = len(sec)
+        if buf and buf_len + sec_len > chunk_size:
+            chunks.append("\n".join(buf).strip())
+            buf = [sec]
+            buf_len = sec_len
+        else:
+            buf.append(sec)
+            buf_len += sec_len
+    if buf:
+        chunks.append("\n".join(buf).strip())
+
+    # Si supera max_chunks, muestrear uniformemente desde inicio hasta final para cubrir todo el PDF
+    if len(chunks) > max_chunks:
+        step = (len(chunks) - 1) / (max_chunks - 1)
+        chunks = [chunks[round(i * step)] for i in range(max_chunks)]
+    return chunks
+
+
+def _distributed_excerpt_fallback(chunks: List[str], target_chars: int = 24000) -> str:
+    """Respaldo determinístico si Groq no está disponible al resumir un PDF extenso."""
+    per_chunk = max(1200, target_chars // max(1, len(chunks)))
+    excerpts = []
+    for idx, ch in enumerate(chunks, start=1):
+        excerpts.append(f"[Bloque {idx}/{len(chunks)}]\n{ch[:per_chunk].strip()}")
+    return "\n\n".join(excerpts)
+
+
+async def process_document_smart(file_b64: str, filename: str) -> Dict[str, Any]:
+    """
+    Extrae el documento y, si supera 24.000 caracteres (PDF extenso), aplica chunking
+    inteligente + resumen Map-Reduce en paralelo con un modelo rápido de Groq para conservar
+    datos clave, cifras, tablas, fechas y conclusiones de TODO el documento sin cortarlo.
+    """
+    info = await asyncio.to_thread(extract_document_details, file_b64, filename)
+    full_text = info.get("text") or ""
+    if not info.get("ok") or len(full_text) <= 24000:
+        return info
+
+    chunks = _split_text_into_chunks(full_text, chunk_size=10500, max_chunks=12)
+    info["chunks_processed"] = len(chunks)
+    logger.info("PDF extenso '%s' (%d chars, %d págs): aplicando chunking inteligente (%d bloques).",
+                filename, len(full_text), info["page_count"], len(chunks))
+
+    if not GROQ_API_KEY:
+        info["text"] = _distributed_excerpt_fallback(chunks)
+        info["truncated"] = True
+        return info
+
+    fast_chain = [
+        m for m in ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]
+        if m not in UNAVAILABLE_MODELS
+    ] or TEXT_MODEL_CHAIN
+
+    sem = asyncio.Semaphore(4)
+
+    async def _summarize_chunk(idx: int, chunk_text: str) -> str:
+        async with sem:
+            prompt = (
+                f"Sos un analista técnico. Resumí este fragmento ({idx}/{len(chunks)}) del documento '{filename}' "
+                "en español de forma densa y fiel. CONSERVÁ todos los números, fechas, nombres propios, "
+                "requisitos, tablas clave, conclusiones y referencias de página si aparecen. Sin relleno.\n\n"
+                f"{chunk_text[:11500]}"
+            )
+            msg, _, _ = await call_groq_chat(
+                messages=[{"role": "user", "content": prompt}],
+                model_chain=fast_chain,
+                tools=None,
+                max_tokens=700,
+                temperature=0.2,
+            )
+            if msg and msg.get("content"):
+                return f"### Resumen Bloque {idx}/{len(chunks)}\n{strip_thinking_tags(msg['content'])}"
+            return f"### Extracto Bloque {idx}/{len(chunks)}\n{chunk_text[:1800]}"
+
+    summarized_parts = await asyncio.gather(*[_summarize_chunk(i + 1, c) for i, c in enumerate(chunks)])
+    combined = (
+        f"[RESUMEN ESTRUCTURADO POR BLOQUES DEL DOCUMENTO EXTENSO '{filename}' — "
+        f"{info['page_count']} páginas, {info['word_count']} palabras, {len(chunks)} bloques analizados]\n\n"
+        + "\n\n".join(summarized_parts)
+    )
+    info["text"] = combined[:28000]
+    info["is_summarized"] = True
+    return info
 
 
 def extract_text_from_file_b64(file_b64: str, filename: str) -> str:
@@ -1179,8 +1281,248 @@ async def get_weather_data(
 
 
 # ==============================================================================
-# BÚSQUEDA WEB INTELIGENTE (TAVILY — SOLO NOTICIAS, PRECIOS, DÓLAR, DEPORTES)
+# COTIZACIONES ARGENTINA EN TIEMPO REAL (DOLARAPI.COM)
 # ==============================================================================
+DOLLAR_TYPE_ALIASES = {
+    "oficial": "oficial",
+    "blue": "blue",
+    "paralelo": "blue",
+    "informal": "blue",
+    "bolsa": "bolsa",
+    "mep": "bolsa",
+    "ccl": "contadoconliqui",
+    "contado con liquidacion": "contadoconliqui",
+    "contadoconliqui": "contadoconliqui",
+    "tarjeta": "tarjeta",
+    "turista": "tarjeta",
+    "cripto": "cripto",
+    "crypto": "cripto",
+    "usdt": "cripto",
+    "mayorista": "mayorista",
+}
+
+
+def _format_iso_to_arg(iso_str: str) -> str:
+    if not iso_str:
+        return ""
+    try:
+        dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00")).astimezone(ARG_TZ)
+        return dt.strftime("%d/%m/%Y %H:%M hs (Argentina)")
+    except Exception:
+        return iso_str
+
+
+async def get_argentina_dollar(tipo: str = "todos") -> Dict[str, Any]:
+    """Consulta cotizaciones oficiales y paralelas en Argentina desde https://dolarapi.com/v1/dolares."""
+    now_ts = time.time()
+    cached = DOLLAR_CACHE.get("all")
+    dolares: Optional[List[Dict[str, Any]]] = None
+
+    if cached and (now_ts - cached[0]) < DOLLAR_CACHE_TTL_SECONDS:
+        dolares = cached[1]
+    else:
+        try:
+            async with httpx.AsyncClient(timeout=8.0, headers={"User-Agent": HTTP_USER_AGENT}) as client:
+                resp = await client.get("https://dolarapi.com/v1/dolares")
+                resp.raise_for_status()
+                raw_list = resp.json()
+                if isinstance(raw_list, list) and raw_list:
+                    dolares = [
+                        {
+                            "casa": item.get("casa", ""),
+                            "nombre": item.get("nombre", ""),
+                            "compra": item.get("compra"),
+                            "venta": item.get("venta"),
+                            "actualizado": _format_iso_to_arg(item.get("fechaActualizacion", "")),
+                        }
+                        for item in raw_list
+                    ]
+                    DOLLAR_CACHE["all"] = (now_ts, dolares)
+                    record_diag_event("dolarapi_ok", f"{len(dolares)} cotizaciones")
+                    logger.info("DolarApi OK (%d cotizaciones)", len(dolares))
+        except Exception as exc:
+            logger.warning("Error consultando DolarApi: %s", exc)
+            record_diag_event("error_dolarapi", str(exc))
+
+    if not dolares:
+        return {"error": "No pude consultar DolarApi en este momento. Probá de nuevo en unos segundos."}
+
+    norm_tipo = normalize_text(tipo)
+    if norm_tipo and norm_tipo not in ("todos", "todas", "all", "dolar", "dolares", "general"):
+        target_casa = DOLLAR_TYPE_ALIASES.get(norm_tipo, norm_tipo)
+        matched = [
+            d for d in dolares
+            if d["casa"].lower() == target_casa or target_casa in normalize_text(d["nombre"])
+        ]
+        if matched:
+            return {
+                "fuente": "DolarApi.com (tiempo real)",
+                "moneda": "ARS por 1 USD",
+                "cotizacion": matched[0],
+                "otras_referencias": [d for d in dolares if d["casa"] in ("oficial", "blue", "bolsa", "tarjeta")],
+            }
+
+    return {
+        "fuente": "DolarApi.com (tiempo real)",
+        "moneda": "ARS por 1 USD",
+        "cotizaciones": dolares,
+    }
+
+
+# ==============================================================================
+# BÚSQUEDA WEB INTELIGENTE (TAVILY) + GUARDIA ANTI-ALUCINACIÓN
+# ==============================================================================
+TIMELESS_BASICS = {
+    "fotosintesis",
+    "gravedad",
+    "atomo",
+    "celula",
+    "adn",
+    "arn",
+    "verbo",
+    "sustantivo",
+    "adjetivo",
+    "triangulo",
+    "pitagoras",
+    "democracia",
+    "inflacion",
+    "capitalismo",
+    "mitocondria",
+    "ecosistema",
+    "constitucion",
+    "ecuacion",
+    "fraccion",
+    "algoritmo",
+    "html",
+    "css",
+    "python",
+    "javascript",
+    "java",
+    "sql",
+    "http",
+    "api",
+}
+
+TECH_OR_RECENT_KEYWORDS = (
+    "antigravity",
+    "gemini",
+    "gpt-5",
+    "gpt-oss",
+    "claude",
+    "deepseek",
+    "qwen",
+    "grok",
+    "llama",
+    "sora",
+    "cursor",
+    "windsurf",
+    "perplexity",
+    "copilot",
+    "openai",
+    "anthropic",
+    "google ",
+    "meta ",
+    "apple ",
+    "microsoft ",
+    "nvidia ",
+    "tesla ",
+    "spacex",
+    "starlink",
+    "mercado pago",
+    "mercadopago",
+    "arca",
+    "iphone",
+    "android 1",
+    "playstation",
+    "nintendo",
+    "mundial",
+    "seleccion",
+    "boca",
+    "river",
+    "racing",
+    "independiente",
+    "colapinto",
+    "messi",
+    "milei",
+    "noticia",
+    "noticias",
+    "lanzamiento",
+    "novedad",
+    "novedades",
+    "actualidad",
+    "ultimo",
+    "ultima",
+    "reciente",
+    "hoy",
+    "2025",
+    "2026",
+    "precio",
+    "cuanto sale",
+    "cuanto cuesta",
+    "partido",
+    "resultado",
+    "gano",
+)
+
+
+def requires_web_grounding(user_text: str) -> bool:
+    """
+    Detecta preguntas sobre productos, apps, empresas, personas, hechos recientes o
+    conceptos tecnológicos donde el LLM podría alucinar si responde de memoria sin Tavily.
+    """
+    if not user_text or is_pure_pleasantry(user_text):
+        return False
+    norm = normalize_text(user_text)
+    if len(norm) < 6:
+        return False
+
+    # Excluir clima y dólar (tienen sus propias APIs exactas)
+    if any(w in norm for w in ("clima", "temperatura", "llueve", "pronostico", "dolar", "dolares")):
+        return False
+
+    # 1) Si pregunta "qué es / quién es / cómo funciona / para qué sirve / conocés"
+    asks_entity = bool(
+        re.search(
+            r"\b(que es|que son|quien es|quienes son|como funciona|para que sirve|sabes que es|conoces|que significa|hablame de|contame sobre)\b",
+            norm,
+        )
+    )
+    if asks_entity:
+        # Si es un concepto escolar/clásico atemporal, no hace falta buscar en web
+        words = set(norm.split())
+        if words.intersection(TIMELESS_BASICS) and not any(k in norm for k in TECH_OR_RECENT_KEYWORDS):
+            return False
+        # Si contiene keyword tecnológica/reciente O un nombre propio capitalizado en el texto original
+        if any(k in norm for k in TECH_OR_RECENT_KEYWORDS):
+            return True
+        tokens = user_text.strip().split()
+        # Palabra capitalizada después de la primera palabra (ej. "Google", "Antigravity", "Colapinto")
+        if any(re.match(r"^[A-ZÁÉÍÓÚÑ][a-zA-Z0-9áéíóúñ._-]{2,}$", tok.strip("¿?¡!.,:;\"'()")) for tok in tokens[1:]):
+            return True
+
+    # 2) Consultas explícitas de actualidad/noticias/lanzamientos/precios
+    if any(k in norm for k in ("noticias", "que paso", "lanzamiento", "novedades", "quien gano", "como salio", "precio de", "cuanto sale", "en 2025", "en 2026")):
+        return True
+
+    return False
+
+
+def extract_explicit_memory_request(user_text: str) -> Optional[str]:
+    """Detecta pedidos explícitos como 'recordá que...' o 'acordate que...' como red de seguridad."""
+    if not user_text:
+        return None
+    m = re.search(
+        r"\b(?:record[aá]|acordate|guard[aá](?:\s+en\s+(?:tu\s+)?memoria)?|anot[aá](?:\s+en\s+(?:tu\s+)?memoria)?|ten[eé]\s+en\s+cuenta(?:\s+siempre)?)\s+que\s+(.+)",
+        user_text.strip(),
+        flags=re.IGNORECASE,
+    )
+    if m:
+        fact = m.group(1).strip().rstrip(".")
+        if len(fact) >= 4:
+            return fact[:220]
+    return None
+
+
 async def run_tavily_search(query: str) -> Dict[str, Any]:
     """Ejecuta búsqueda web en tiempo real con Tavily inyectando contexto temporal actual."""
     if not tavily_client:
@@ -1189,7 +1531,7 @@ async def run_tavily_search(query: str) -> Dict[str, Any]:
         now_arg = datetime.now(ARG_TZ)
         clean_q = (query or "").strip()
         if str(now_arg.year) not in clean_q and any(
-            w in normalize_text(clean_q) for w in ("hoy", "actual", "noticias", "dolar", "precio", "resultado", "gano")
+            w in normalize_text(clean_q) for w in ("hoy", "actual", "noticias", "precio", "resultado", "gano")
         ):
             clean_q = f"{clean_q} {now_arg.strftime('%B %Y')}"
 
@@ -1197,14 +1539,14 @@ async def run_tavily_search(query: str) -> Dict[str, Any]:
         res = await asyncio.to_thread(
             tavily_client.search,
             query=clean_q,
-            max_results=4,
+            max_results=5,
             search_depth="basic",
         )
         items = [
             {
                 "titulo": r.get("title", ""),
                 "url": r.get("url", ""),
-                "contenido": (r.get("content") or "")[:480],
+                "contenido": (r.get("content") or "")[:550],
             }
             for r in (res.get("results") or [])
         ]
@@ -1261,22 +1603,88 @@ NICO_TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "get_argentina_dollar",
+            "description": (
+                "Obtiene las cotizaciones en tiempo real del dólar en Argentina desde DolarApi "
+                "(oficial, blue, bolsa/MEP, contado con liquidación/CCL, tarjeta, cripto y mayorista). "
+                "USALA SIEMPRE que el usuario pregunte por el dólar o cotizaciones en Argentina."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tipo": {
+                        "type": "string",
+                        "enum": ["todos", "oficial", "blue", "bolsa", "mep", "ccl", "tarjeta", "cripto", "mayorista"],
+                        "description": "Tipo de dólar pedido por el usuario, o 'todos' si pregunta en general.",
+                    }
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "web_search",
             "description": (
-                "Busca información actualizada en tiempo real en internet: noticias recientes, cotización "
-                "del dólar blue/oficial/MEP, resultados deportivos, precios actuales, eventos recientes o "
-                "datos actuales. NUNCA la uses para clima (usá get_weather), ni para saludos, agradecimientos, "
-                "cortesías, cálculos matemáticos ni conocimiento general atemporal."
+                "OBLIGATORIA para buscar información real y actualizada en internet sobre: "
+                "1) cualquier producto, app, herramienta, modelo de IA, empresa, persona o término reciente/tecnológico "
+                "sobre el que NO tengas certeza absoluta (ej. 'Google Antigravity', nuevos lanzamientos 2025/2026); "
+                "2) noticias recientes, resultados deportivos, precios actuales, eventos de hoy o datos cambiantes. "
+                "PROHIBIDO inventar o adivinar: si dudás, llamá a web_search primero. "
+                "NO la uses para clima (usá get_weather), dólar Argentina (usá get_argentina_dollar), "
+                "saludos ni cortesías."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "Consulta clara y concisa en español para buscar en la web.",
+                        "description": "Consulta clara y específica para buscar en internet.",
                     }
                 },
                 "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "save_memory",
+            "description": (
+                "Guarda un dato importante del usuario en su memoria persistente a largo plazo "
+                "para recordarlo en TODAS las charlas futuras. Usala cuando el usuario dice 'recordá que...', "
+                "'acordate que...', 'guardá que...' o comparte una preferencia/dato personal permanente."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "fact": {
+                        "type": "string",
+                        "description": "Dato concreto y conciso a recordar (ej. 'El usuario se llama Guillermo y es de Benito Juárez').",
+                    }
+                },
+                "required": ["fact"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_memory",
+            "description": (
+                "Elimina un recuerdo de la memoria a largo plazo cuando el usuario pide explícitamente "
+                "'olvidá que...' o 'borrá de tu memoria...'."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "keyword": {
+                        "type": "string",
+                        "description": "Palabra clave o frase del recuerdo a eliminar.",
+                    }
+                },
+                "required": ["keyword"],
             },
         },
     },
@@ -1573,16 +1981,53 @@ def create_pdf_binary(text_content: str, title: str = "Informe y Proyecto - Nico
         raw_line = lines[i]
         line = raw_line.strip()
 
-        # Bloques de código ```
+        # Bloques de código ``` (y bloques ```chart convertidos a tabla de datos limpia)
         if line.startswith("```"):
+            lang_hint = line[3:].strip().lower()
             code_lines = []
             i += 1
             while i < len(lines) and not lines[i].strip().startswith("```"):
-                code_lines.append(_sanitize_pdf_text(lines[i]))
+                code_lines.append(lines[i])
                 i += 1
             i += 1
+            if lang_hint == "chart" and code_lines:
+                try:
+                    chart_spec = json.loads("\n".join(code_lines))
+                    ch_title = chart_spec.get("title") or "Datos del Gráfico"
+                    labels = chart_spec.get("labels") or []
+                    datasets = chart_spec.get("datasets") or []
+                    if labels and datasets:
+                        story.append(Paragraph(_inline_markdown_to_rl(ch_title), h2_style))
+                        hdr_row = [Paragraph("<b>Categoría</b>", cell_style)] + [
+                            Paragraph(f"<b>{_inline_markdown_to_rl(str(ds.get('label') or 'Valor'))}</b>", cell_style)
+                            for ds in datasets
+                        ]
+                        c_rows = [hdr_row]
+                        for l_idx, lbl in enumerate(labels):
+                            row_cells = [Paragraph(_inline_markdown_to_rl(str(lbl)), cell_style)]
+                            for ds in datasets:
+                                vals = ds.get("data") or []
+                                v = vals[l_idx] if l_idx < len(vals) else ""
+                                row_cells.append(Paragraph(_inline_markdown_to_rl(str(v)), cell_style))
+                            c_rows.append(row_cells)
+                        col_w = (A4[0] - 3.6 * cm) / max(1, len(hdr_row))
+                        ctbl = Table(c_rows, colWidths=[col_w] * len(hdr_row), repeatRows=1)
+                        ctbl.setStyle(
+                            TableStyle(
+                                [
+                                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e0f2fe")),
+                                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                                    ("PADDING", (0, 0), (-1, -1), 5),
+                                ]
+                            )
+                        )
+                        story.append(ctbl)
+                        story.append(Spacer(1, 8))
+                        continue
+                except Exception:
+                    pass
             if code_lines:
-                story.append(Preformatted("\n".join(code_lines), code_style))
+                story.append(Preformatted(_sanitize_pdf_text("\n".join(code_lines)), code_style))
             continue
 
         # Tablas Markdown (| col1 | col2 |)
@@ -1708,7 +2153,7 @@ async def debug_status():
 
 @app.post("/api/extract-documents")
 async def extract_documents_endpoint(request: Request):
-    """Extrae texto de uno o varios documentos (PDF, DOCX, TXT) para mantenerlos en el chat."""
+    """Extrae texto de uno o varios documentos (con chunking/resumen inteligente para PDFs extensos)."""
     try:
         data = await request.json()
         raw_files = data.get("files") or []
@@ -1721,7 +2166,7 @@ async def extract_documents_endpoint(request: Request):
             fb64 = f.get("file_b64") or ""
             if not fb64:
                 continue
-            info = await asyncio.to_thread(extract_document_details, fb64, fname)
+            info = await process_document_smart(fb64, fname)
             extracted_docs.append(info)
 
         return {"documents": extracted_docs, "count": len(extracted_docs)}
@@ -1812,6 +2257,14 @@ async def chat_endpoint(request: Request):
         history_from_client = data.get("history") or []
         voice_enabled = data.get("voice_enabled", True) is not False
 
+        # Memoria a largo plazo persistente del usuario (desde localStorage)
+        raw_memories = data.get("memories") or []
+        user_memories: List[str] = [
+            m.strip()[:240]
+            for m in raw_memories[:30]
+            if isinstance(m, str) and m.strip()
+        ]
+
         # Imágenes (foto única de cámara/galería o hasta 3 fotogramas de video)
         single_image = data.get("image") or ""
         multi_images = data.get("images") or []
@@ -1828,7 +2281,7 @@ async def chat_endpoint(request: Request):
             if norm_uri:
                 normalized_images.append(norm_uri)
 
-        # Documentos: acepta lista persistente `documents` (ya extraídos) + archivos nuevos (`files` o `file_b64`)
+        # Documentos: acepta lista persistente `documents` + archivos nuevos (`files` o `file_b64`) con chunking inteligente
         session_docs: List[Dict[str, Any]] = []
         if isinstance(data.get("documents"), list):
             for d in data["documents"][:8]:
@@ -1842,8 +2295,8 @@ async def chat_endpoint(request: Request):
             ]
         for rf in incoming_raw_files[:8]:
             if isinstance(rf, dict) and rf.get("file_b64"):
-                extracted = await asyncio.to_thread(
-                    extract_document_details, rf["file_b64"], rf.get("filename") or "documento"
+                extracted = await process_document_smart(
+                    rf["file_b64"], rf.get("filename") or "documento"
                 )
                 session_docs.append(extracted)
 
@@ -1869,27 +2322,44 @@ async def chat_endpoint(request: Request):
 
         documents_context = build_documents_context(session_docs)
         deep_mode = is_deep_request(user_text, bool(session_docs))
-        max_out_tokens = 2400 if deep_mode else 950
+        max_out_tokens = 2400 if deep_mode else 1000
+
+        memories_block = ""
+        if user_memories:
+            bullet_mems = "\n".join(f"- {m}" for m in user_memories)
+            memories_block = (
+                "\n\nMEMORIA A LARGO PLAZO / PERFIL DEL USUARIO (datos guardados de charlas anteriores — tenelos siempre presentes de forma natural):\n"
+                f"{bullet_mems}"
+            )
 
         system_prompt = (
             "Sos Nico IA, un asistente multimodal argentino de última generación (al nivel de Gemini), cercano, claro y muy capaz.\n"
             f"Fecha y hora actual exacta en Argentina: {current_time_str}.\n"
-            f"Ubicación de referencia del usuario: {user_location}.\n\n"
+            f"Ubicación de referencia del usuario: {user_location}."
+            f"{memories_block}\n\n"
             "REGLAS CLAVE:\n"
             "1. Español argentino natural (vos/tenés/podés/acá), SIN usar jamás la palabra 'che' ni muletillas repetitivas.\n"
             "2. Adaptá el largo de tu respuesta: en charlas casuales sé breve y ágil; cuando te pidan un proyecto completo, guía de estudio, comparación de PDFs, informe o código, entregá un desarrollo profundo y bien estructurado en Markdown (títulos, listas, tablas y bloques de código).\n"
-            "3. Temperaturas SIEMPRE en grados Celsius (°C) y viento en km/h.\n"
-            "4. Para CLIMA o TEMPERATURA usá EXCLUSIVAMENTE `get_weather` (NUNCA `web_search`). Informá con precisión la ciudad resuelta, temperatura actual y mínima/máxima en °C.\n"
-            "5. Para noticias, cotización del dólar, precios actuales o deportes usá `web_search`. Jamás busques en internet para saludos, agradecimientos o respuestas cortas.\n"
-            "6. Cuando haya documentos activos en la conversación (uno o varios PDF/DOCX/TXT), basate fielmente en su contenido, citá de qué archivo proviene cada dato si hay varios, y ayudá a redactar proyectos o resúmenes completos.\n"
-            "7. Para cálculos exactos o presupuestos usá `calculate_math`.\n"
-            "8. Para crear o dibujar imágenes usá `generate_image`.\n"
-            "9. Recordá el contexto de la conversación con coherencia."
+            "3. REGLA ANTI-ALUCINACIÓN (OBLIGATORIA): Ante CUALQUIER pregunta sobre un producto, app, herramienta, modelo de IA, empresa, persona o término reciente/tecnológico del cual no tengas 100% certeza verificada (por ejemplo 'Google Antigravity', lanzamientos 2025/2026 o noticias), ESTÁ PROHIBIDO adivinar o inventar. Usá SIEMPRE `web_search` ANTES de responder.\n"
+            "4. Para CLIMA o TEMPERATURA usá EXCLUSIVAMENTE `get_weather` (NUNCA `web_search`). Temperaturas SIEMPRE en grados Celsius (°C) y viento en km/h.\n"
+            "5. Para COTIZACIONES DEL DÓLAR EN ARGENTINA (oficial, blue, MEP/bolsa, CCL, tarjeta, cripto) usá EXCLUSIVAMENTE `get_argentina_dollar` (DolarApi en tiempo real).\n"
+            "6. Jamás busques en internet para saludos, agradecimientos o respuestas cortas ('hola', 'no gracias', 'ok', 'listo').\n"
+            "7. MEMORIA PERSISTENTE: Si el usuario dice 'recordá que...', 'acordate que...' o pide guardar un dato personal/preferencia, llamá a `save_memory`. Si pide olvidar un dato guardado, llamá a `delete_memory`.\n"
+            "8. GRÁFICOS INTERACTIVOS (Chart.js): Cuando el usuario pida un gráfico o visualización de datos (barras, líneas, torta/dona), incluí en tu respuesta un bloque Markdown con etiqueta ```chart y JSON válido EXACTO con este formato:\n"
+            "```chart\n"
+            '{"type":"bar","title":"Título claro","labels":["A","B","C"],"datasets":[{"label":"Serie 1","data":[10,20,30]}]}\n'
+            "```\n"
+            "Tipos soportados: \"bar\", \"line\", \"pie\", \"doughnut\". Usá solo números reales en `data`.\n"
+            "9. Cuando haya documentos activos (uno o varios PDF/DOCX/TXT), basate fielmente en su contenido y citá de qué archivo proviene cada dato.\n"
+            "10. Para cálculos exactos o presupuestos usá `calculate_math`. Para crear/dibujar imágenes usá `generate_image`."
         )
 
         clean_history = sanitize_history(history_from_client, user_text)
         messages: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}]
         messages.extend(clean_history)
+
+        new_memories: List[str] = []
+        removed_memories: List[str] = []
 
         # ======================================================================
         # RAMA A: VISIÓN MULTIMODAL REAL (FOTOS / CÁMARA / GALERÍA / VIDEO)
@@ -1914,7 +2384,7 @@ async def chat_endpoint(request: Request):
                 model_chain=VISION_MODEL_CHAIN,
                 tools=None,
                 max_tokens=1400,
-                temperature=0.35,
+                temperature=0.3,
             )
             if err == "auth_error":
                 reply_text = "La clave de Groq (GROQ_API_KEY) es inválida o venció. Revisala en Render."
@@ -1934,6 +2404,8 @@ async def chat_endpoint(request: Request):
                 "has_pdf": _should_offer_pdf(user_text, bool(session_docs), reply_text),
                 "model": used_model,
                 "tools_used": ["vision"],
+                "new_memories": new_memories,
+                "removed_memories": removed_memories,
             }
 
         # ======================================================================
@@ -1942,7 +2414,6 @@ async def chat_endpoint(request: Request):
         user_payload_text = (user_text or "Analizá los documentos cargados.") + documents_context
         messages.append({"role": "user", "content": user_payload_text})
 
-        # Cortesías puras nunca activan tools; si hay documentos cargados permitimos cálculo/web si lo piden explícitamente
         use_tools = not is_pure_pleasantry(user_text)
         active_tools = NICO_TOOLS if use_tools else None
 
@@ -1952,7 +2423,7 @@ async def chat_endpoint(request: Request):
             tools=active_tools,
             tool_choice="auto" if active_tools else None,
             max_tokens=max_out_tokens,
-            temperature=0.35,
+            temperature=0.25,
         )
 
         if err == "auth_error":
@@ -1975,6 +2446,37 @@ async def chat_endpoint(request: Request):
         tools_used: List[str] = []
         tool_calls = msg_obj.get("tool_calls") or []
 
+        # Red de seguridad anti-alucinación: si el usuario preguntó por un producto/herramienta/término
+        # reciente o tecnológico (ej. "Google Antigravity") y el modelo intentó responder de memoria
+        # sin invocar ninguna herramienta, forzamos búsqueda real en Tavily antes de responder.
+        if (
+            not tool_calls
+            and not session_docs
+            and tavily_client
+            and requires_web_grounding(user_text)
+        ):
+            logger.info("Guardia anti-alucinación activada -> forzando web_search para: %s", user_text)
+            record_diag_event("grounding_enforced", user_text[:140])
+            forced_tc_id = f"call_ground_{secrets.token_hex(4)}"
+            tool_calls = [
+                {
+                    "id": forced_tc_id,
+                    "type": "function",
+                    "function": {
+                        "name": "web_search",
+                        "arguments": json.dumps({"query": user_text}, ensure_ascii=False),
+                    },
+                }
+            ]
+            msg_obj = {"content": "", "tool_calls": tool_calls}
+
+        # Red de seguridad para "recordá que..." si el modelo olvidó llamar save_memory
+        explicit_fact = extract_explicit_memory_request(user_text)
+        if explicit_fact and not any((tc.get("function") or {}).get("name") == "save_memory" for tc in tool_calls):
+            new_memories.append(explicit_fact)
+            if "save_memory" not in tools_used:
+                tools_used.append("save_memory")
+
         if tool_calls:
             messages.append(
                 {
@@ -1994,7 +2496,7 @@ async def chat_endpoint(request: Request):
                 except json.JSONDecodeError:
                     fn_args = {}
 
-                logger.info("Tool invocada por LLM: %s(%s)", fn_name, fn_args)
+                logger.info("Tool invocada: %s(%s)", fn_name, fn_args)
                 tools_used.append(fn_name)
 
                 if fn_name == "get_weather":
@@ -2005,18 +2507,41 @@ async def chat_endpoint(request: Request):
                         user_coords=user_coords,
                         fallback_location=user_location,
                     )
+                elif fn_name == "get_argentina_dollar":
+                    tool_result = await get_argentina_dollar(fn_args.get("tipo", "todos"))
                 elif fn_name == "web_search":
-                    # Guardia de seguridad: si el modelo intentara buscar clima en Tavily, redirigir a get_weather
                     q_text = fn_args.get("query") or user_text
-                    if any(w in normalize_text(q_text) for w in ("clima", "temperatura", "pronostico", "lluvia")):
+                    norm_q = normalize_text(q_text)
+                    if any(w in norm_q for w in ("clima", "temperatura", "pronostico", "lluvia")):
                         tool_result = await get_weather_data(
                             city="",
                             timeframe="today",
                             user_coords=user_coords,
                             fallback_location=user_location,
                         )
+                        tools_used[-1] = "get_weather"
+                    elif any(w in norm_q for w in ("dolar", "dolares")) and any(
+                        w in norm_q for w in ("argentina", "blue", "oficial", "mep", "ccl", "tarjeta", "cripto", "hoy", "cotizacion")
+                    ):
+                        tool_result = await get_argentina_dollar("todos")
+                        tools_used[-1] = "get_argentina_dollar"
                     else:
                         tool_result = await run_tavily_search(q_text)
+                elif fn_name == "save_memory":
+                    fact = (fn_args.get("fact") or "").strip()[:240]
+                    if fact:
+                        if fact not in new_memories:
+                            new_memories.append(fact)
+                        tool_result = {"saved": True, "fact": fact}
+                    else:
+                        tool_result = {"saved": False, "error": "Dato vacío"}
+                elif fn_name == "delete_memory":
+                    kw = (fn_args.get("keyword") or "").strip()[:120]
+                    if kw:
+                        removed_memories.append(kw)
+                        tool_result = {"removed_keyword": kw, "ok": True}
+                    else:
+                        tool_result = {"ok": False}
                 elif fn_name == "calculate_math":
                     tool_result = safe_calculate_math(fn_args.get("expression", ""))
                 elif fn_name == "generate_image":
@@ -2037,6 +2562,8 @@ async def chat_endpoint(request: Request):
                         "has_pdf": False,
                         "model": used_model,
                         "tools_used": tools_used,
+                        "new_memories": new_memories,
+                        "removed_memories": removed_memories,
                     }
                 else:
                     tool_result = {"error": f"Herramienta desconocida: {fn_name}"}
@@ -2057,7 +2584,7 @@ async def chat_endpoint(request: Request):
                 else TEXT_MODEL_CHAIN,
                 tools=None,
                 max_tokens=max_out_tokens,
-                temperature=0.3,
+                temperature=0.25,
             )
             if final_msg and final_msg.get("content"):
                 reply_text = strip_thinking_tags(final_msg["content"])
@@ -2080,6 +2607,8 @@ async def chat_endpoint(request: Request):
             "image_url": generated_image_url,
             "model": used_model,
             "tools_used": tools_used,
+            "new_memories": new_memories,
+            "removed_memories": removed_memories,
         }
 
     except Exception as exc:

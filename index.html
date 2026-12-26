@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Nico IA</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='%2300d2ff'/><stop offset='100%' stop-color='%237c3aed'/></linearGradient></defs><rect width='64' height='64' rx='18' fill='url(%23g)'/><text x='32' y='43' text-anchor='middle' font-size='32' font-family='sans-serif' font-weight='bold' fill='white'>N</text></svg>">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
     <style>
         :root {
             --bg-main: #090d14;
@@ -451,6 +452,139 @@
             background: rgba(0, 242, 254, 0.12);
             color: #7dd3fc;
             font-weight: 600;
+        }
+
+        .sidebar-tabs {
+            display: flex;
+            gap: 6px;
+            padding: 10px 12px 4px 12px;
+        }
+
+        .sidebar-tab-btn {
+            flex: 1;
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 8px 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .sidebar-tab-btn.active {
+            background: rgba(0, 242, 254, 0.14);
+            border-color: var(--accent-cyan);
+            color: var(--accent-cyan);
+        }
+
+        #memory-panel {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            overflow: hidden;
+            padding: 8px 12px 12px 12px;
+            gap: 8px;
+        }
+
+        #memory-panel.active { display: flex; }
+
+        .memory-hint {
+            font-size: 0.76rem;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+
+        .memory-add-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .memory-input {
+            flex: 1;
+            min-width: 0;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            color: #fff;
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 0.82rem;
+            outline: none;
+        }
+
+        .memory-input:focus { border-color: rgba(0, 242, 254, 0.55); }
+
+        .memory-save-btn {
+            background: linear-gradient(135deg, #00c6ff, #2563eb);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            padding: 0 11px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .memories-list {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .memory-item {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 9px 10px;
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+            font-size: 0.82rem;
+            color: #e2e8f0;
+            line-height: 1.35;
+        }
+
+        .memory-item-text { flex: 1; min-width: 0; word-break: break-word; }
+
+        .memory-item-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 0.9rem;
+            padding: 2px;
+            flex-shrink: 0;
+        }
+
+        .chart-card {
+            margin: 10px 0;
+            padding: 12px;
+            border-radius: 12px;
+            background: #0d1424;
+            border: 1px solid rgba(0, 242, 254, 0.22);
+            width: 100%;
+        }
+
+        .chart-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .chart-card-title {
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: #7dd3fc;
+        }
+
+        .chart-canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 230px;
         }
 
         .tool-badges {
@@ -915,17 +1049,33 @@
 </head>
 <body>
 
-    <!-- SIDEBAR DE HISTORIAL -->
+    <!-- SIDEBAR DE HISTORIAL Y MEMORIA -->
     <div id="sidebar-overlay" onclick="toggleSidebar(false)"></div>
-    <aside id="sidebar" aria-label="Historial de charlas">
+    <aside id="sidebar" aria-label="Historial y memoria de Nico IA">
         <div class="sidebar-header">
-            <span class="sidebar-title">Historial de Charlas</span>
+            <span class="sidebar-title">Nico IA</span>
             <button class="header-btn" onclick="toggleSidebar(false)" aria-label="Cerrar menú">✕</button>
         </div>
-        <button class="new-chat-side-btn" onclick="startFreshSession(true)">
-            ➕ Nueva Charla
-        </button>
-        <div class="sessions-list" id="sessions-list"></div>
+        <div class="sidebar-tabs">
+            <button id="tab-chats-btn" class="sidebar-tab-btn active" onclick="switchSidebarTab('chats')">💬 Charlas</button>
+            <button id="tab-memory-btn" class="sidebar-tab-btn" onclick="switchSidebarTab('memory')">🧠 Memoria (0)</button>
+        </div>
+        <div id="chats-panel" style="display:flex;flex:1;flex-direction:column;overflow:hidden;">
+            <button class="new-chat-side-btn" onclick="startFreshSession(true)">
+                ➕ Nueva Charla
+            </button>
+            <div class="sessions-list" id="sessions-list"></div>
+        </div>
+        <div id="memory-panel">
+            <div class="memory-hint">
+                Nico recuerda estos datos en todas las charlas nuevas. También podés decirle <strong>"recordá que..."</strong> en el chat.
+            </div>
+            <div class="memory-add-row">
+                <input type="text" id="memory-input" class="memory-input" placeholder="Ej: Me llamo Guillermo..." maxlength="220">
+                <button class="memory-save-btn" onclick="addMemoryFromInput()">+</button>
+            </div>
+            <div class="memories-list" id="memories-list"></div>
+        </div>
     </aside>
 
     <!-- MODAL CÁMARA EN VIVO -->
@@ -1068,6 +1218,7 @@
         // ESTADO GLOBAL
         // ======================================================================
         const STORAGE_KEY = 'nico_sessions_v3';
+        const MEMORY_KEY = 'nico_user_memories_v1';
         const VOICE_PREF_KEY = 'nico_voice_enabled';
         const DEFAULT_LOCATION = 'Benito Juárez, Provincia de Buenos Aires, Argentina';
         const WELCOME_TEXT = '¡Buenas! Soy Nico IA. Preguntame lo que quieras, enfocá algo con la cámara o subí uno o varios PDFs para armar un proyecto completo.';
@@ -1179,7 +1330,105 @@
                 .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
         }
 
-        // Renderizador Markdown completo estilo Gemini: títulos, listas, tablas, citas y bloques de código con botón Copiar
+        function renderInteractiveChart(container, jsonText) {
+            try {
+                const spec = JSON.parse(jsonText);
+                const validTypes = ['bar', 'line', 'pie', 'doughnut'];
+                const chartType = validTypes.includes((spec.type || '').toLowerCase()) ? spec.type.toLowerCase() : 'bar';
+                const labels = Array.isArray(spec.labels) ? spec.labels : [];
+                const rawDatasets = Array.isArray(spec.datasets) ? spec.datasets : [];
+                if (!labels.length || !rawDatasets.length || typeof Chart === 'undefined') {
+                    return false;
+                }
+
+                const palette = [
+                    '#00f2fe', '#8b5cf6', '#3b82f6', '#10b981',
+                    '#f59e0b', '#ec4899', '#14b8a6', '#f97316'
+                ];
+                const isCircular = chartType === 'pie' || chartType === 'doughnut';
+
+                const datasets = rawDatasets.map((ds, idx) => {
+                    const color = palette[idx % palette.length];
+                    return {
+                        label: ds.label || `Serie ${idx + 1}`,
+                        data: Array.isArray(ds.data) ? ds.data.map(Number) : [],
+                        backgroundColor: isCircular
+                            ? labels.map((_, i) => palette[i % palette.length] + 'cc')
+                            : (chartType === 'line' ? color + '33' : color + 'bb'),
+                        borderColor: isCircular
+                            ? '#0d1424'
+                            : color,
+                        borderWidth: 2,
+                        tension: 0.35,
+                        fill: chartType === 'line',
+                        borderRadius: chartType === 'bar' ? 6 : 0,
+                    };
+                });
+
+                const card = document.createElement('div');
+                card.className = 'chart-card';
+
+                const hdr = document.createElement('div');
+                hdr.className = 'chart-card-header';
+                const titleEl = document.createElement('span');
+                titleEl.className = 'chart-card-title';
+                titleEl.textContent = '📊 ' + (spec.title || 'Gráfico interactivo');
+
+                const saveBtn = document.createElement('button');
+                saveBtn.className = 'code-copy-btn';
+                saveBtn.textContent = '💾 PNG';
+
+                hdr.appendChild(titleEl);
+                hdr.appendChild(saveBtn);
+
+                const wrap = document.createElement('div');
+                wrap.className = 'chart-canvas-wrap';
+                const canvas = document.createElement('canvas');
+                wrap.appendChild(canvas);
+
+                card.appendChild(hdr);
+                card.appendChild(wrap);
+                container.appendChild(card);
+
+                const chartInstance = new Chart(canvas.getContext('2d'), {
+                    type: chartType,
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                labels: { color: '#cbd5e1', font: { size: 11 } },
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                                titleColor: '#00f2fe',
+                                bodyColor: '#f1f5f9',
+                                borderColor: 'rgba(0, 242, 254, 0.35)',
+                                borderWidth: 1,
+                            },
+                        },
+                        scales: isCircular
+                            ? {}
+                            : {
+                                x: { ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
+                                y: { ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.08)' } },
+                            },
+                    },
+                });
+
+                saveBtn.onclick = () => {
+                    const dataUrl = chartInstance.toBase64Image('image/png', 1.0);
+                    downloadBase64OrBlob(dataUrl.split(',')[1], `NicoIA_Grafico_${Date.now()}.png`, 'image/png');
+                };
+                return true;
+            } catch (err) {
+                console.warn('No se pudo renderizar gráfico Chart.js:', err);
+                return false;
+            }
+        }
+
+        // Renderizador Markdown completo estilo Gemini: títulos, listas, tablas, gráficos Chart.js y bloques de código
         function renderMarkdownIntoElement(container, rawText) {
             container.innerHTML = '';
             const text = (rawText || '').replace(/\r\n/g, '\n');
@@ -1190,7 +1439,7 @@
                 const rawLine = lines[i];
                 const trimmed = rawLine.trim();
 
-                // 1) Bloque de código ```lang ... ```
+                // 1) Bloque de código ```lang ... ``` o gráfico interactivo ```chart ... ```
                 if (trimmed.startsWith('```')) {
                     const lang = trimmed.slice(3).trim() || 'código';
                     const codeLines = [];
@@ -1201,6 +1450,11 @@
                     }
                     i++;
                     const codeStr = codeLines.join('\n');
+
+                    if (lang.toLowerCase() === 'chart' && renderInteractiveChart(container, codeStr)) {
+                        continue;
+                    }
+
                     const wrap = document.createElement('div');
                     wrap.className = 'code-block-wrap';
 
@@ -1443,6 +1697,125 @@
             renderSessionsList();
         }
 
+        let userMemories = loadMemories();
+
+        function loadMemories() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(MEMORY_KEY) || '[]');
+                return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string' && x.trim()) : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveMemories() {
+            try {
+                localStorage.setItem(MEMORY_KEY, JSON.stringify(userMemories.slice(0, 40)));
+            } catch (_) {}
+            renderMemoriesList();
+        }
+
+        function switchSidebarTab(tab) {
+            const isMem = tab === 'memory';
+            document.getElementById('tab-chats-btn').classList.toggle('active', !isMem);
+            document.getElementById('tab-memory-btn').classList.toggle('active', isMem);
+            document.getElementById('chats-panel').style.display = isMem ? 'none' : 'flex';
+            document.getElementById('memory-panel').classList.toggle('active', isMem);
+        }
+
+        function renderMemoriesList() {
+            const tabBtn = document.getElementById('tab-memory-btn');
+            if (tabBtn) tabBtn.textContent = `🧠 Memoria (${userMemories.length})`;
+
+            const container = document.getElementById('memories-list');
+            if (!container) return;
+            container.innerHTML = '';
+
+            if (userMemories.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'sessions-empty';
+                empty.textContent = 'Todavía no guardaste recuerdos. Decime "recordá que..." o agregá uno arriba.';
+                container.appendChild(empty);
+                return;
+            }
+
+            userMemories.forEach((fact, idx) => {
+                const row = document.createElement('div');
+                row.className = 'memory-item';
+
+                const txt = document.createElement('div');
+                txt.className = 'memory-item-text';
+                txt.textContent = fact;
+
+                const editBtn = document.createElement('button');
+                editBtn.className = 'memory-item-btn';
+                editBtn.textContent = '✏️';
+                editBtn.title = 'Editar recuerdo';
+                editBtn.onclick = () => {
+                    const updated = prompt('Editar recuerdo:', fact);
+                    if (updated !== null && updated.trim()) {
+                        userMemories[idx] = updated.trim().slice(0, 220);
+                        saveMemories();
+                        showToast('🧠 Recuerdo actualizado.');
+                    }
+                };
+
+                const delBtn = document.createElement('button');
+                delBtn.className = 'memory-item-btn';
+                delBtn.textContent = '🗑️';
+                delBtn.title = 'Borrar recuerdo';
+                delBtn.onclick = () => {
+                    userMemories.splice(idx, 1);
+                    saveMemories();
+                    showToast('Recuerdo eliminado.');
+                };
+
+                row.appendChild(txt);
+                row.appendChild(editBtn);
+                row.appendChild(delBtn);
+                container.appendChild(row);
+            });
+        }
+
+        function addMemoryFromInput() {
+            const inp = document.getElementById('memory-input');
+            const val = (inp.value || '').trim();
+            if (!val) return;
+            if (!userMemories.some((m) => m.toLowerCase() === val.toLowerCase())) {
+                userMemories.unshift(val.slice(0, 220));
+                saveMemories();
+                showToast('🧠 Guardado en tu memoria permanente.');
+            }
+            inp.value = '';
+        }
+
+        function applyMemoryChangesFromBackend(newMems, removedKeywords) {
+            let changed = false;
+            if (Array.isArray(newMems)) {
+                for (const fact of newMems) {
+                    const clean = (fact || '').trim();
+                    if (clean && !userMemories.some((m) => m.toLowerCase() === clean.toLowerCase())) {
+                        userMemories.unshift(clean.slice(0, 220));
+                        changed = true;
+                        showToast(`🧠 Guardado en memoria: ${clean.slice(0, 48)}${clean.length > 48 ? '…' : ''}`);
+                    }
+                }
+            }
+            if (Array.isArray(removedKeywords) && removedKeywords.length > 0) {
+                const before = userMemories.length;
+                for (const kw of removedKeywords) {
+                    const lkw = (kw || '').toLowerCase().trim();
+                    if (!lkw) continue;
+                    userMemories = userMemories.filter((m) => !m.toLowerCase().includes(lkw));
+                }
+                if (userMemories.length !== before) {
+                    changed = true;
+                    showToast('🧠 Memoria actualizada.');
+                }
+            }
+            if (changed) saveMemories();
+        }
+
         function renderDocsWorkspaceBar() {
             const bar = document.getElementById('docs-workspace-bar');
             bar.innerHTML = '';
@@ -1455,7 +1828,7 @@
             docs.forEach((doc, idx) => {
                 const pill = document.createElement('div');
                 pill.className = 'doc-pill';
-                const pages = doc.page_count ? ` (${doc.page_count}p)` : '';
+                const pages = doc.page_count ? ` (${doc.page_count}p${doc.is_summarized ? ' · resumido' : ''})` : '';
                 const label = document.createElement('span');
                 label.textContent = `📄 ${doc.filename}${pages}`;
                 const rem = document.createElement('button');
@@ -1740,6 +2113,7 @@
                         filename: d.filename,
                         page_count: d.page_count || 1,
                         word_count: d.word_count || 0,
+                        is_summarized: Boolean(d.is_summarized),
                         text: d.text || '',
                     });
                     addedCount++;
@@ -1747,10 +2121,11 @@
 
                 renderDocsWorkspaceBar();
                 if (activeSessionPersisted) persistSessions();
+                const anySum = docs.some((d) => d.is_summarized);
                 showToast(
                     addedCount === 1
-                        ? `📄 "${docs[0].filename}" listo en el contexto de la charla.`
-                        : `📄 ${addedCount} documentos cargados. Pedime comparar, resumir o armar un proyecto.`
+                        ? `📄 "${docs[0].filename}" listo${anySum ? ' (PDF extenso procesado por bloques)' : ' en el contexto'}.`
+                        : `📄 ${addedCount} documentos cargados${anySum ? ' (PDFs extensos procesados por bloques)' : ''}.`
                 );
             } catch (err) {
                 console.error('Error subiendo documentos:', err);
@@ -2354,10 +2729,13 @@
             if (className === 'bot-message' && Array.isArray(opts.toolsUsed) && opts.toolsUsed.length > 0) {
                 const labels = {
                     get_weather: '🌤️ Clima en vivo',
+                    get_argentina_dollar: '💵 DolarApi en vivo',
                     web_search: '🌐 Web en vivo',
                     vision: '👁️ Visión',
                     calculate_math: '🧮 Cálculo exacto',
                     generate_image: '🎨 Imagen IA',
+                    save_memory: '🧠 Memoria guardada',
+                    delete_memory: '🧠 Memoria actualizada',
                 };
                 const badgeRow = document.createElement('div');
                 badgeRow.className = 'tool-badges';
@@ -2409,8 +2787,10 @@
             if (hasImage) return '👁️ Analizando imagen con visión...';
             const lc = message.toLowerCase();
             if (/clima|temperatura|llueve|lluvia|pron[oó]stico|grados/.test(lc)) return '🌤️ Consultando clima en tiempo real...';
+            if (/d[oó]lar|mep|ccl|cotizaci[oó]n/.test(lc)) return '💵 Consultando DolarApi en tiempo real...';
+            if (/gr[aá]fico|grafic[aá]|barras|torta|l[ií]neas/.test(lc)) return '📊 Preparando gráfico interactivo...';
             if (/dibuj|genera.*imagen|crea.*imagen|hace.*imagen|foto de/.test(lc)) return '🎨 Generando imagen...';
-            if (/d[oó]lar|noticias|partido|gan[oó]|precio|cotizaci[oó]n|buscar/.test(lc)) return '🌐 Buscando información en vivo...';
+            if (/noticias|partido|gan[oó]|precio|buscar|qu[eé] es|qui[eé]n es/.test(lc)) return '🌐 Buscando información en vivo...';
             if (hasDocs) return '📄 Analizando tus documentos...';
             return '✨ Pensando...';
         }
@@ -2476,6 +2856,7 @@
                     location: userLocation,
                     coords: userCoords,
                     voice_enabled: voiceEnabled,
+                    memories: userMemories,
                     image: imageToSend || '',
                     images: videoFramesToSend.length > 0 ? videoFramesToSend : [],
                     documents: activeDocs.map((d) => ({ filename: d.filename, page_count: d.page_count, text: d.text })),
@@ -2494,6 +2875,8 @@
                 const botReply = data.reply || data.response || 'No recibí respuesta.';
                 const generatedImgUrl = data.image_url || '';
                 const toolsUsed = Array.isArray(data.tools_used) ? data.tools_used : [];
+
+                applyMemoryChangesFromBackend(data.new_memories, data.removed_memories);
 
                 loadingDiv.remove();
                 appendMessageToUI(botReply, 'bot-message', {
@@ -2587,6 +2970,16 @@
             }
         });
 
+        const memInput = document.getElementById('memory-input');
+        if (memInput) {
+            memInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addMemoryFromInput();
+                }
+            });
+        }
+
         orb.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -2595,6 +2988,7 @@
         });
 
         updateVoiceToggleUI();
+        renderMemoriesList();
         initGeolocation();
         startFreshSession(false);
         warmupServer();
