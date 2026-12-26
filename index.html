@@ -7,14 +7,15 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='%2300d2ff'/><stop offset='100%' stop-color='%237c3aed'/></linearGradient></defs><rect width='64' height='64' rx='18' fill='url(%23g)'/><text x='32' y='43' text-anchor='middle' font-size='32' font-family='sans-serif' font-weight='bold' fill='white'>N</text></svg>">
     <style>
         :root {
-            --bg-main: #0b0e14;
-            --bg-surface: #121824;
-            --bg-elevated: #1a2332;
-            --border-subtle: rgba(255, 255, 255, 0.08);
+            --bg-main: #090d14;
+            --bg-surface: #111827;
+            --bg-elevated: #1a2335;
+            --bg-code: #0b1120;
+            --border-subtle: rgba(255, 255, 255, 0.09);
             --text-primary: #f1f5f9;
             --text-secondary: #94a3b8;
             --accent-cyan: #00f2fe;
-            --accent-blue: #2563eb;
+            --accent-blue: #3b82f6;
             --accent-purple: #8b5cf6;
             --danger: #ef4444;
         }
@@ -47,15 +48,16 @@
            HEADER
            ============================================================== */
         header {
-            background-color: var(--bg-surface);
-            padding: 10px 12px;
-            padding-top: max(10px, env(safe-area-inset-top));
+            background: rgba(17, 24, 39, 0.96);
+            backdrop-filter: blur(10px);
+            padding: 8px 10px;
+            padding-top: max(8px, env(safe-area-inset-top));
             border-bottom: 1px solid var(--border-subtle);
             flex-shrink: 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 8px;
+            gap: 6px;
             width: 100%;
         }
 
@@ -63,19 +65,31 @@
             background: transparent;
             border: none;
             color: var(--accent-cyan);
-            width: 38px;
-            height: 38px;
+            width: 36px;
+            height: 36px;
             border-radius: 10px;
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            font-size: 1.3rem;
+            font-size: 1.2rem;
             flex-shrink: 0;
         }
 
         .header-btn:active {
-            background: rgba(0, 242, 254, 0.12);
+            background: rgba(0, 242, 254, 0.14);
+        }
+
+        .header-btn.muted {
+            color: var(--text-secondary);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            flex-shrink: 0;
         }
 
         .header-center {
@@ -85,18 +99,75 @@
         }
 
         .header-title {
-            font-size: 1.08rem;
+            font-size: 1.06rem;
             font-weight: 700;
-            color: var(--accent-cyan);
+            background: linear-gradient(90deg, #00f2fe, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
             letter-spacing: 0.3px;
         }
 
         .header-subtitle {
-            font-size: 0.7rem;
+            font-size: 0.69rem;
             color: var(--text-secondary);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+
+        /* ==============================================================
+           BARRA DE DOCUMENTOS MULTI-PDF EN CONTEXTO
+           ============================================================== */
+        #docs-workspace-bar {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 10px;
+            background: #131c2e;
+            border-bottom: 1px solid var(--border-subtle);
+            overflow-x: auto;
+            flex-shrink: 0;
+            scrollbar-width: none;
+        }
+
+        #docs-workspace-bar::-webkit-scrollbar { display: none; }
+        #docs-workspace-bar.visible { display: flex; }
+
+        .doc-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(0, 242, 254, 0.1);
+            border: 1px solid rgba(0, 242, 254, 0.28);
+            color: #e2e8f0;
+            padding: 5px 9px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .doc-pill-remove {
+            background: none;
+            border: none;
+            color: #fca5a5;
+            font-size: 0.85rem;
+            cursor: pointer;
+            padding: 0 2px;
+        }
+
+        .doc-add-pill {
+            background: var(--bg-elevated);
+            border: 1px dashed rgba(148, 163, 184, 0.45);
+            color: var(--accent-cyan);
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
 
         /* ==============================================================
@@ -113,10 +184,7 @@
             transition: opacity 0.25s ease;
         }
 
-        #sidebar-overlay.open {
-            display: block;
-            opacity: 1;
-        }
+        #sidebar-overlay.open { display: block; opacity: 1; }
 
         #sidebar {
             position: fixed;
@@ -135,9 +203,7 @@
             padding-bottom: env(safe-area-inset-bottom);
         }
 
-        #sidebar.open {
-            left: 0;
-        }
+        #sidebar.open { left: 0; }
 
         .sidebar-header {
             padding: 14px 16px;
@@ -147,11 +213,7 @@
             align-items: center;
         }
 
-        .sidebar-title {
-            font-size: 1.02rem;
-            font-weight: 700;
-            color: var(--accent-cyan);
-        }
+        .sidebar-title { font-size: 1rem; font-weight: 700; color: var(--accent-cyan); }
 
         .new-chat-side-btn {
             background: linear-gradient(135deg, #00c6ff, #2563eb);
@@ -190,7 +252,7 @@
             border-radius: 10px;
             background: var(--bg-elevated);
             color: #cbd5e1;
-            font-size: 0.88rem;
+            font-size: 0.87rem;
             cursor: pointer;
             display: flex;
             justify-content: space-between;
@@ -225,7 +287,7 @@
         }
 
         /* ==============================================================
-           CHAT AREA
+           CHAT AREA + SUGERENCIAS RÁPIDAS + MARKDOWN COMPLETO
            ============================================================== */
         #chat-container {
             flex: 1;
@@ -239,18 +301,42 @@
             scroll-behavior: smooth;
         }
 
+        .quick-prompts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .quick-chip {
+            background: var(--bg-elevated);
+            border: 1px solid rgba(0, 242, 254, 0.22);
+            color: #e2e8f0;
+            padding: 8px 12px;
+            border-radius: 14px;
+            font-size: 0.82rem;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .quick-chip:active {
+            background: rgba(0, 242, 254, 0.15);
+            border-color: var(--accent-cyan);
+        }
+
         .message {
-            max-width: 88%;
-            padding: 10px 14px;
+            max-width: 92%;
+            padding: 11px 14px;
             border-radius: 16px;
             font-size: 0.94rem;
-            line-height: 1.48;
+            line-height: 1.5;
             word-break: break-word;
             overflow-wrap: anywhere;
         }
 
         .user-message {
             align-self: flex-end;
+            max-width: 85%;
             background: linear-gradient(135deg, #1d4ed8, #4f46e5);
             color: #ffffff;
             border-bottom-right-radius: 4px;
@@ -264,20 +350,123 @@
             border: 1px solid var(--border-subtle);
         }
 
-        .bot-message ul {
-            padding-left: 18px;
+        .bot-message h1, .bot-message h2, .bot-message h3 {
+            color: #7dd3fc;
+            margin: 10px 0 5px 0;
+            line-height: 1.3;
+        }
+        .bot-message h1 { font-size: 1.12rem; }
+        .bot-message h2 { font-size: 1.03rem; }
+        .bot-message h3 { font-size: 0.96rem; }
+        .bot-message h1:first-child, .bot-message h2:first-child, .bot-message h3:first-child { margin-top: 0; }
+
+        .bot-message p { margin-bottom: 7px; }
+        .bot-message p:last-child { margin-bottom: 0; }
+
+        .bot-message ul, .bot-message ol {
+            padding-left: 20px;
+            margin: 6px 0 8px 0;
+        }
+
+        .bot-message li { margin-bottom: 4px; }
+
+        .bot-message blockquote {
+            border-left: 3px solid var(--accent-cyan);
+            padding: 4px 10px;
             margin: 6px 0;
+            color: #cbd5e1;
+            background: rgba(0, 242, 254, 0.06);
+            border-radius: 0 8px 8px 0;
         }
 
-        .bot-message li {
-            margin-bottom: 4px;
-        }
-
-        .bot-message code {
-            background: rgba(0, 0, 0, 0.35);
-            padding: 1px 5px;
+        .bot-message code.inline-code {
+            background: rgba(0, 0, 0, 0.42);
+            color: #7dd3fc;
+            padding: 1px 6px;
             border-radius: 5px;
-            font-size: 0.86rem;
+            font-size: 0.84rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        .code-block-wrap {
+            margin: 8px 0;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: var(--bg-code);
+        }
+
+        .code-block-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 10px;
+            background: #162033;
+            font-size: 0.74rem;
+            color: var(--text-secondary);
+        }
+
+        .code-copy-btn {
+            background: rgba(0, 242, 254, 0.12);
+            color: var(--accent-cyan);
+            border: 1px solid rgba(0, 242, 254, 0.25);
+            border-radius: 6px;
+            padding: 2px 8px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .code-block-wrap pre {
+            padding: 10px;
+            overflow-x: auto;
+            font-size: 0.81rem;
+            line-height: 1.45;
+            color: #e2e8f0;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            margin: 8px 0;
+            border-radius: 8px;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .md-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.82rem;
+        }
+
+        .md-table th, .md-table td {
+            padding: 6px 8px;
+            border-bottom: 1px solid var(--border-subtle);
+            text-align: left;
+            white-space: normal;
+        }
+
+        .md-table th {
+            background: rgba(0, 242, 254, 0.12);
+            color: #7dd3fc;
+            font-weight: 600;
+        }
+
+        .tool-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 7px;
+        }
+
+        .tool-badge {
+            font-size: 0.7rem;
+            color: #93c5fd;
+            background: rgba(59, 130, 246, 0.14);
+            border: 1px solid rgba(59, 130, 246, 0.25);
+            padding: 2px 8px;
+            border-radius: 999px;
         }
 
         .preview-img, .generated-img, .preview-video {
@@ -304,28 +493,30 @@
         .msg-actions {
             display: flex;
             flex-wrap: wrap;
-            gap: 8px;
+            gap: 6px;
             margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
         }
 
         .msg-action-btn {
-            padding: 8px 12px;
-            border-radius: 10px;
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 6px 10px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
             background: #223047;
-            color: #f8fafc;
-            font-size: 0.82rem;
+            color: #e2e8f0;
+            font-size: 0.77rem;
             font-weight: 600;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
         }
 
         .msg-action-btn.primary {
             background: linear-gradient(135deg, #00c6ff, #2563eb);
+            color: #fff;
             border: none;
-            box-shadow: 0 3px 10px rgba(0, 198, 255, 0.25);
         }
 
         /* ==============================================================
@@ -336,15 +527,15 @@
             flex-direction: column;
             justify-content: center;
             align-items: center;
-            padding: 6px 12px 4px 12px;
+            padding: 5px 12px 3px 12px;
             flex-shrink: 0;
-            gap: 4px;
+            gap: 3px;
             background: linear-gradient(to top, var(--bg-surface), transparent);
         }
 
         .ai-orb {
-            width: 82px;
-            height: 40px;
+            width: 84px;
+            height: 38px;
             border-radius: 999px;
             background: linear-gradient(120deg, #00d2ff, #3b82f6, #7c3aed, #c026d3, #00f2fe);
             background-size: 300% 300%;
@@ -352,7 +543,6 @@
             transition: transform 0.12s ease-out, box-shadow 0.2s ease;
             animation: orbFlow 4s ease infinite;
             cursor: pointer;
-            position: relative;
         }
 
         .ai-orb.speaking {
@@ -369,13 +559,13 @@
 
         .ai-orb.thinking {
             animation: orbFlow 1s linear infinite;
-            opacity: 0.85;
+            opacity: 0.88;
         }
 
         #orb-status {
             font-size: 0.72rem;
             color: var(--text-secondary);
-            min-height: 14px;
+            min-height: 15px;
             text-align: center;
         }
 
@@ -391,7 +581,7 @@
         }
 
         /* ==============================================================
-           BARRA DE ADJUNTOS PENDIENTES (PREVIA ANTES DE ENVIAR)
+           PREVIA DE IMAGEN / VIDEO ADJUNTO
            ============================================================== */
         #attachment-bar {
             display: none;
@@ -404,9 +594,7 @@
             overflow: hidden;
         }
 
-        #attachment-bar.visible {
-            display: flex;
-        }
+        #attachment-bar.visible { display: flex; }
 
         .attach-thumb {
             width: 44px;
@@ -417,11 +605,7 @@
             flex-shrink: 0;
         }
 
-        .attach-info {
-            flex: 1;
-            min-width: 0;
-        }
-
+        .attach-info { flex: 1; min-width: 0; }
         .attach-name {
             font-size: 0.82rem;
             font-weight: 600;
@@ -430,11 +614,7 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
-
-        .attach-sub {
-            font-size: 0.72rem;
-            color: var(--text-secondary);
-        }
+        .attach-sub { font-size: 0.72rem; color: var(--text-secondary); }
 
         .attach-chip-btn {
             background: #23324a;
@@ -461,7 +641,7 @@
         }
 
         /* ==============================================================
-           BARRA INFERIOR RESPONSIVE (0 DESBORDAMIENTO EN CUALQUIER MÓVIL)
+           BARRA INFERIOR RESPONSIVE (0 DESBORDE EN 320px–360px+)
            ============================================================== */
         #input-container {
             display: flex;
@@ -490,25 +670,15 @@
             cursor: pointer;
             flex-shrink: 0;
             padding: 0;
-            transition: background 0.15s ease, color 0.15s ease;
         }
 
-        .action-btn:active {
-            background: rgba(0, 242, 254, 0.15);
-            color: var(--accent-cyan);
-        }
-
-        .action-btn.active {
-            background: rgba(0, 242, 254, 0.18);
+        .action-btn:active, .action-btn.active {
+            background: rgba(0, 242, 254, 0.16);
             border-color: var(--accent-cyan);
             color: var(--accent-cyan);
         }
 
-        .action-btn svg {
-            width: 17px;
-            height: 17px;
-            fill: currentColor;
-        }
+        .action-btn svg { width: 17px; height: 17px; fill: currentColor; }
 
         #user-input {
             flex: 1 1 0%;
@@ -524,9 +694,7 @@
             outline: none;
         }
 
-        #user-input:focus {
-            border-color: rgba(0, 242, 254, 0.55);
-        }
+        #user-input:focus { border-color: rgba(0, 242, 254, 0.55); }
 
         #send-btn {
             background: linear-gradient(135deg, #00c6ff, #2563eb);
@@ -542,38 +710,22 @@
             flex-shrink: 0;
         }
 
-        #send-btn:disabled {
-            opacity: 0.5;
-        }
+        #send-btn:disabled { opacity: 0.5; }
 
-        /* Pantallas muy angostas (320px - 360px) */
         @media (max-width: 380px) {
             #input-container {
                 gap: 3px;
                 padding: 7px 5px;
                 padding-bottom: max(7px, env(safe-area-inset-bottom));
             }
-            .action-btn {
-                width: 30px;
-                height: 30px;
-            }
-            .action-btn svg {
-                width: 15px;
-                height: 15px;
-            }
-            #user-input {
-                height: 34px;
-                padding: 0 10px;
-                font-size: 0.86rem;
-            }
-            #send-btn {
-                width: 34px;
-                height: 34px;
-            }
+            .action-btn { width: 30px; height: 30px; }
+            .action-btn svg { width: 15px; height: 15px; }
+            #user-input { height: 34px; padding: 0 10px; font-size: 0.86rem; }
+            #send-btn { width: 34px; height: 34px; }
         }
 
         /* ==============================================================
-           MODALES: CÁMARA EN VIVO Y EDITOR DE IMÁGENES
+           MODALES: CÁMARA Y EDITOR DE IMÁGENES
            ============================================================== */
         .modal-backdrop {
             position: fixed;
@@ -587,9 +739,7 @@
             padding: 12px;
         }
 
-        .modal-backdrop.open {
-            display: flex;
-        }
+        .modal-backdrop.open { display: flex; }
 
         .camera-view-box {
             position: relative;
@@ -634,10 +784,7 @@
             animation: blink 1s infinite;
         }
 
-        @keyframes blink {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.25; }
-        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 
         .cam-controls {
             display: flex;
@@ -670,7 +817,6 @@
         .cam-btn.rec { background: var(--danger); color: #fff; }
         .cam-btn.secondary { background: #334155; color: #fff; }
 
-        /* Editor rápido de imágenes */
         .editor-box {
             width: 100%;
             max-width: 440px;
@@ -691,11 +837,7 @@
             align-items: center;
         }
 
-        .editor-title {
-            color: var(--accent-cyan);
-            font-weight: 700;
-            font-size: 0.98rem;
-        }
+        .editor-title { color: var(--accent-cyan); font-weight: 700; font-size: 0.98rem; }
 
         .editor-canvas-wrap {
             background: #06090f;
@@ -708,12 +850,7 @@
             overflow: hidden;
         }
 
-        #editor-canvas {
-            max-width: 100%;
-            max-height: 35vh;
-            border-radius: 8px;
-            object-fit: contain;
-        }
+        #editor-canvas { max-width: 100%; max-height: 35vh; border-radius: 8px; object-fit: contain; }
 
         .editor-controls {
             padding: 12px 14px;
@@ -731,29 +868,11 @@
             color: #cbd5e1;
         }
 
-        .slider-row label {
-            width: 78px;
-            flex-shrink: 0;
-        }
+        .slider-row label { width: 78px; flex-shrink: 0; }
+        .slider-row input[type="range"] { flex: 1; accent-color: var(--accent-cyan); }
+        .slider-val { width: 40px; text-align: right; color: var(--accent-cyan); font-variant-numeric: tabular-nums; }
 
-        .slider-row input[type="range"] {
-            flex: 1;
-            accent-color: var(--accent-cyan);
-        }
-
-        .slider-val {
-            width: 40px;
-            text-align: right;
-            color: var(--accent-cyan);
-            font-variant-numeric: tabular-nums;
-        }
-
-        .crop-presets {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-        }
-
+        .crop-presets { display: flex; flex-wrap: wrap; gap: 6px; }
         .crop-pill {
             background: var(--bg-elevated);
             color: #cbd5e1;
@@ -763,22 +882,14 @@
             font-size: 0.78rem;
             cursor: pointer;
         }
-
         .crop-pill.active {
             background: rgba(0, 242, 254, 0.16);
             border-color: var(--accent-cyan);
             color: var(--accent-cyan);
             font-weight: 600;
         }
+        .editor-footer { padding: 10px 14px; border-top: 1px solid var(--border-subtle); display: flex; gap: 8px; }
 
-        .editor-footer {
-            padding: 10px 14px;
-            border-top: 1px solid var(--border-subtle);
-            display: flex;
-            gap: 8px;
-        }
-
-        /* Toast flotante */
         #toast {
             position: fixed;
             bottom: 84px;
@@ -798,13 +909,8 @@
             text-align: center;
         }
 
-        #toast.show {
-            opacity: 1;
-        }
-
-        .hidden-input {
-            display: none;
-        }
+        #toast.show { opacity: 1; }
+        .hidden-input { display: none; }
     </style>
 </head>
 <body>
@@ -887,15 +993,21 @@
         </div>
     </div>
 
-    <!-- ENCABEZADO -->
+    <!-- HEADER -->
     <header>
         <button class="header-btn" onclick="toggleSidebar(true)" title="Ver historial" aria-label="Menú de historial">☰</button>
         <div class="header-center">
             <div class="header-title">Nico IA</div>
-            <div class="header-subtitle" id="location-status">Ubicación: Benito Juárez, BA</div>
+            <div class="header-subtitle" id="location-status">Ubicación: Benito Juárez, Buenos Aires</div>
         </div>
-        <button class="header-btn" onclick="startFreshSession(true)" title="Nueva Charla" aria-label="Nueva charla">➕</button>
+        <div class="header-actions">
+            <button class="header-btn" id="voice-toggle-btn" onclick="toggleVoiceMode()" title="Alternar voz / modo lectura" aria-label="Modo voz">🔊</button>
+            <button class="header-btn" onclick="startFreshSession(true)" title="Nueva Charla" aria-label="Nueva charla">➕</button>
+        </div>
     </header>
+
+    <!-- BARRA DE DOCUMENTOS MULTI-PDF EN CONTEXTO -->
+    <div id="docs-workspace-bar" aria-label="Documentos cargados en esta charla"></div>
 
     <!-- CONVERSACIÓN -->
     <main id="chat-container"></main>
@@ -906,7 +1018,7 @@
         <div id="orb-status"></div>
     </div>
 
-    <!-- PREVISUALIZACIÓN DE ADJUNTO ANTES DE ENVIAR -->
+    <!-- PREVISUALIZACIÓN DE IMAGEN / VIDEO -->
     <div id="attachment-bar">
         <img id="attach-thumb" class="attach-thumb" alt="Vista previa" style="display:none;">
         <div class="attach-info">
@@ -917,34 +1029,29 @@
         <button class="attach-remove-btn" onclick="clearPendingAttachments()" aria-label="Quitar adjunto">✕</button>
     </div>
 
-    <!-- BARRA INFERIOR DE HERRAMIENTAS -->
+    <!-- BARRA INFERIOR RESPONSIVE -->
     <footer id="input-container">
-        <!-- Cámara en vivo -->
         <button class="action-btn" onclick="startLiveCamera()" title="Cámara (Foto / Video)" aria-label="Abrir cámara">
             <svg viewBox="0 0 24 24"><path d="M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
 
-        <!-- Galería (separado de cámara) -->
         <button class="action-btn" onclick="document.getElementById('gallery-input').click()" title="Galería (Foto / Video)" aria-label="Abrir galería">
             <svg viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
         </button>
         <input type="file" id="gallery-input" class="hidden-input" accept="image/*,video/*" onchange="handleMediaSelected(event)">
 
-        <!-- Adjuntar Documentos -->
-        <button class="action-btn" onclick="document.getElementById('file-input').click()" title="Adjuntar PDF, Word o TXT" aria-label="Adjuntar documento">
+        <!-- Adjuntar uno o varios documentos -->
+        <button class="action-btn" onclick="document.getElementById('file-input').click()" title="Adjuntar uno o varios PDF, Word o TXT" aria-label="Adjuntar documentos">
             <svg viewBox="0 0 24 24"><path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.48-2.02-4.5-4.5-4.5S6 2.52 6 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></svg>
         </button>
-        <input type="file" id="file-input" class="hidden-input" accept=".pdf,.doc,.docx,.txt,.csv,.json,.md" onchange="handleDocumentSelect(event)">
+        <input type="file" id="file-input" class="hidden-input" multiple accept=".pdf,.doc,.docx,.txt,.csv,.json,.md" onchange="handleDocumentsSelect(event)">
 
-        <!-- Micrófono -->
         <button class="action-btn" id="mic-btn" onclick="toggleSpeechRecognition()" title="Dictar por voz" aria-label="Micrófono">
             <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.49 6-3.31 6-6.72h-1.7z"/></svg>
         </button>
 
-        <!-- Input -->
-        <input type="text" id="user-input" placeholder="Escribile a Nico IA..." autocomplete="off" enterkeyhint="send">
+        <input type="text" id="user-input" placeholder="Preguntale lo que quieras a Nico IA..." autocomplete="off" enterkeyhint="send">
 
-        <!-- Enviar -->
         <button id="send-btn" onclick="sendMessage()" title="Enviar mensaje" aria-label="Enviar">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13"></line>
@@ -960,9 +1067,10 @@
         // ======================================================================
         // ESTADO GLOBAL
         // ======================================================================
-        const STORAGE_KEY = 'nico_sessions_v2';
+        const STORAGE_KEY = 'nico_sessions_v3';
+        const VOICE_PREF_KEY = 'nico_voice_enabled';
         const DEFAULT_LOCATION = 'Benito Juárez, Provincia de Buenos Aires, Argentina';
-        const WELCOME_TEXT = '¡Buenas! Soy Nico IA. ¿En qué te doy una mano hoy?';
+        const WELCOME_TEXT = '¡Buenas! Soy Nico IA. Preguntame lo que quieras, enfocá algo con la cámara o subí uno o varios PDFs para armar un proyecto completo.';
 
         const orb = document.getElementById('ai-orb');
         const orbStatus = document.getElementById('orb-status');
@@ -974,27 +1082,22 @@
         let isListening = false;
         let isSending = false;
         let playbackToken = 0;
+        let voiceEnabled = localStorage.getItem(VOICE_PREF_KEY) !== 'false';
 
-        // Audio reactivo para el óvalo
         let audioCtx = null;
         let audioAnalyser = null;
         let audioSourceNode = null;
         let orbAnimFrame = null;
 
-        // Geolocalización real + respaldo
         let userLocation = DEFAULT_LOCATION;
-        let userCoords = null; // { lat, lon } cuando el GPS responde
+        let userCoords = null;
 
-        // Adjuntos en espera antes de enviar
         let stagedImageB64 = '';
         let stagedImageName = '';
-        let stagedVideoFrames = []; // Hasta 3 fotogramas JPEG extraídos del video
+        let stagedVideoFrames = [];
         let stagedVideoPreviewUrl = '';
         let stagedVideoName = '';
-        let stagedFileB64 = '';
-        let stagedFilename = '';
 
-        // Cámara en vivo
         let videoStream = null;
         let currentFacingMode = 'environment';
         let mediaRecorder = null;
@@ -1003,20 +1106,18 @@
         let recInterval = null;
         let recSeconds = 0;
 
-        // Editor de imágenes
         let editorSourceImg = null;
         let editorRotation = 0;
         let editorCropRatio = 'orig';
         let editorOnApplyCallback = null;
 
-        // Historial de sesiones (al abrir la APK SIEMPRE empieza en una charla nueva y limpia)
         let sessions = loadSavedSessions();
         let activeSession = null;
         let activeSessionId = '';
         let activeSessionPersisted = false;
 
         // ======================================================================
-        // TOAST Y UTILIDADES
+        // UTILIDADES, TOAST, COPIADO Y MODO VOZ
         // ======================================================================
         let toastTimer = null;
         function showToast(msg, duration = 2600) {
@@ -1025,6 +1126,41 @@
             el.classList.add('show');
             clearTimeout(toastTimer);
             toastTimer = setTimeout(() => el.classList.remove('show'), duration);
+        }
+
+        function updateVoiceToggleUI() {
+            const btn = document.getElementById('voice-toggle-btn');
+            btn.textContent = voiceEnabled ? '🔊' : '🔇';
+            btn.classList.toggle('muted', !voiceEnabled);
+            btn.title = voiceEnabled ? 'Voz activada (tocá para modo lectura)' : 'Modo lectura silencioso (tocá para activar voz)';
+        }
+
+        function toggleVoiceMode() {
+            voiceEnabled = !voiceEnabled;
+            localStorage.setItem(VOICE_PREF_KEY, String(voiceEnabled));
+            if (!voiceEnabled) stopAudio();
+            updateVoiceToggleUI();
+            showToast(voiceEnabled ? '🔊 Voz automática activada' : '🔇 Modo lectura (silencio) activado');
+        }
+
+        async function copyTextToClipboard(text, label = 'Copiado al portapapeles') {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                }
+                showToast(label);
+            } catch (_) {
+                showToast('No se pudo copiar el texto.');
+            }
         }
 
         function escapeHtml(str) {
@@ -1036,41 +1172,160 @@
                 .replace(/'/g, '&#39;');
         }
 
-        function formatMessageHtml(rawText) {
-            const safe = escapeHtml(rawText || '');
-            const lines = safe.split('\n');
-            let html = '';
-            let inList = false;
-
-            for (const line of lines) {
-                const trimmed = line.trim();
-                const formatted = trimmed
-                    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-                    .replace(/`([^`]+)`/g, '<code>$1</code>');
-
-                if (/^[-*•]\s+/.test(trimmed)) {
-                    if (!inList) {
-                        html += '<ul>';
-                        inList = true;
-                    }
-                    html += '<li>' + formatted.replace(/^[-*•]\s+/, '') + '</li>';
-                } else {
-                    if (inList) {
-                        html += '</ul>';
-                        inList = false;
-                    }
-                    if (trimmed.length === 0) {
-                        html += '<br>';
-                    } else {
-                        html += '<div>' + formatted + '</div>';
-                    }
-                }
-            }
-            if (inList) html += '</ul>';
-            return html;
+        function renderInlineMarkdown(escapedLine) {
+            return escapedLine
+                .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>')
+                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
         }
 
-        function compressImageDataUrl(dataUrl, maxSide = 1280, quality = 0.82) {
+        // Renderizador Markdown completo estilo Gemini: títulos, listas, tablas, citas y bloques de código con botón Copiar
+        function renderMarkdownIntoElement(container, rawText) {
+            container.innerHTML = '';
+            const text = (rawText || '').replace(/\r\n/g, '\n');
+            const lines = text.split('\n');
+            let i = 0;
+
+            while (i < lines.length) {
+                const rawLine = lines[i];
+                const trimmed = rawLine.trim();
+
+                // 1) Bloque de código ```lang ... ```
+                if (trimmed.startsWith('```')) {
+                    const lang = trimmed.slice(3).trim() || 'código';
+                    const codeLines = [];
+                    i++;
+                    while (i < lines.length && !lines[i].trim().startsWith('```')) {
+                        codeLines.push(lines[i]);
+                        i++;
+                    }
+                    i++;
+                    const codeStr = codeLines.join('\n');
+                    const wrap = document.createElement('div');
+                    wrap.className = 'code-block-wrap';
+
+                    const hdr = document.createElement('div');
+                    hdr.className = 'code-block-header';
+                    const langSpan = document.createElement('span');
+                    langSpan.textContent = lang;
+                    const copyBtn = document.createElement('button');
+                    copyBtn.className = 'code-copy-btn';
+                    copyBtn.textContent = '📋 Copiar';
+                    copyBtn.onclick = () => copyTextToClipboard(codeStr, 'Código copiado');
+                    hdr.appendChild(langSpan);
+                    hdr.appendChild(copyBtn);
+
+                    const pre = document.createElement('pre');
+                    pre.textContent = codeStr;
+                    wrap.appendChild(hdr);
+                    wrap.appendChild(pre);
+                    container.appendChild(wrap);
+                    continue;
+                }
+
+                // 2) Tabla Markdown (| a | b |)
+                if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+                    const tableLines = [];
+                    while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+                        tableLines.push(lines[i].trim());
+                        i++;
+                    }
+                    const rows = tableLines
+                        .map((r) => r.slice(1, -1).split('|').map((c) => c.trim()))
+                        .filter((cells) => !cells.every((c) => /^:?-{2,}:?$/.test(c) || c === ''));
+
+                    if (rows.length > 0) {
+                        const twrap = document.createElement('div');
+                        twrap.className = 'table-wrap';
+                        const tbl = document.createElement('table');
+                        tbl.className = 'md-table';
+
+                        rows.forEach((cells, rIdx) => {
+                            const tr = document.createElement('tr');
+                            cells.forEach((cell) => {
+                                const td = document.createElement(rIdx === 0 ? 'th' : 'td');
+                                td.innerHTML = renderInlineMarkdown(escapeHtml(cell));
+                                tr.appendChild(td);
+                            });
+                            tbl.appendChild(tr);
+                        });
+                        twrap.appendChild(tbl);
+                        container.appendChild(twrap);
+                    }
+                    continue;
+                }
+
+                // 3) Listas con viñetas
+                if (/^[-*•]\s+/.test(trimmed)) {
+                    const ul = document.createElement('ul');
+                    while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+                        const li = document.createElement('li');
+                        const itemTxt = lines[i].trim().replace(/^[-*•]\s+/, '');
+                        li.innerHTML = renderInlineMarkdown(escapeHtml(itemTxt));
+                        ul.appendChild(li);
+                        i++;
+                    }
+                    container.appendChild(ul);
+                    continue;
+                }
+
+                // 4) Listas numeradas
+                if (/^\d+\.\s+/.test(trimmed)) {
+                    const ol = document.createElement('ol');
+                    while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+                        const li = document.createElement('li');
+                        const itemTxt = lines[i].trim().replace(/^\d+\.\s+/, '');
+                        li.innerHTML = renderInlineMarkdown(escapeHtml(itemTxt));
+                        ol.appendChild(li);
+                        i++;
+                    }
+                    container.appendChild(ol);
+                    continue;
+                }
+
+                // 5) Encabezados
+                if (trimmed.startsWith('### ')) {
+                    const h = document.createElement('h3');
+                    h.innerHTML = renderInlineMarkdown(escapeHtml(trimmed.slice(4)));
+                    container.appendChild(h);
+                    i++;
+                    continue;
+                }
+                if (trimmed.startsWith('## ')) {
+                    const h = document.createElement('h2');
+                    h.innerHTML = renderInlineMarkdown(escapeHtml(trimmed.slice(3)));
+                    container.appendChild(h);
+                    i++;
+                    continue;
+                }
+                if (trimmed.startsWith('# ')) {
+                    const h = document.createElement('h1');
+                    h.innerHTML = renderInlineMarkdown(escapeHtml(trimmed.slice(2)));
+                    container.appendChild(h);
+                    i++;
+                    continue;
+                }
+
+                // 6) Cita
+                if (trimmed.startsWith('> ')) {
+                    const bq = document.createElement('blockquote');
+                    bq.innerHTML = renderInlineMarkdown(escapeHtml(trimmed.slice(2)));
+                    container.appendChild(bq);
+                    i++;
+                    continue;
+                }
+
+                // 7) Párrafo normal
+                if (trimmed.length > 0) {
+                    const p = document.createElement('p');
+                    p.innerHTML = renderInlineMarkdown(escapeHtml(trimmed));
+                    container.appendChild(p);
+                }
+                i++;
+            }
+        }
+
+        function compressImageDataUrl(dataUrl, maxSide = 1280, quality = 0.84) {
             return new Promise((resolve) => {
                 const img = new Image();
                 img.onload = () => {
@@ -1083,8 +1338,7 @@
                     const canvas = document.createElement('canvas');
                     canvas.width = width;
                     canvas.height = height;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, width, height);
+                    canvas.getContext('2d').drawImage(img, 0, 0, width, height);
                     resolve(canvas.toDataURL('image/jpeg', quality));
                 };
                 img.onerror = () => resolve(dataUrl);
@@ -1093,7 +1347,7 @@
         }
 
         // ======================================================================
-        // GEOLOCALIZACIÓN REAL (CON RESPALDO BENITO JUÁREZ, BUENOS AIRES, AR)
+        // GEOLOCALIZACIÓN + DESPERTAR SERVIDOR (COLD START RENDER)
         // ======================================================================
         function initGeolocation() {
             const locLabel = document.getElementById('location-status');
@@ -1107,51 +1361,64 @@
                     const lon = Number(pos.coords.longitude.toFixed(5));
                     userCoords = { lat, lon };
                     userLocation = `Ubicación GPS actual (${lat}, ${lon})`;
-                    locLabel.textContent = 'Ubicación GPS activa';
+                    locLabel.textContent = '📍 GPS activo';
                 },
                 () => {
                     userCoords = null;
                     userLocation = DEFAULT_LOCATION;
-                    locLabel.textContent = 'Ubicación: Benito Juárez, Buenos Aires';
+                    locLabel.textContent = '📍 Benito Juárez, Buenos Aires';
                 },
                 { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
             );
         }
 
+        async function warmupServer() {
+            const wakeTimer = setTimeout(() => {
+                if (!isSending && !isListening && audioPlayer.paused) {
+                    orbStatus.textContent = 'Despertando servidor en Render...';
+                }
+            }, 2500);
+            try {
+                const r = await fetch('/health');
+                clearTimeout(wakeTimer);
+                if (r.ok && orbStatus.textContent.includes('Despertando')) {
+                    orbStatus.textContent = '';
+                }
+            } catch (_) {
+                clearTimeout(wakeTimer);
+            }
+        }
+
         // ======================================================================
-        // HISTORIAL EN LOCALSTORAGE Y SINCRONIZACIÓN LIMPIA
+        // HISTORIAL EN LOCALSTORAGE Y DOCUMENTOS PERSISTENTES POR SESIÓN
         // ======================================================================
         function loadSavedSessions() {
             try {
-                // Migrar historial previo si existía en clave vieja
-                const rawV2 = localStorage.getItem(STORAGE_KEY);
-                const rawLegacy = !rawV2 ? localStorage.getItem('nico_sessions') : null;
-                const parsed = JSON.parse(rawV2 || rawLegacy || '{}');
+                const rawV3 = localStorage.getItem(STORAGE_KEY);
+                const rawV2 = !rawV3 ? (localStorage.getItem('nico_sessions_v2') || localStorage.getItem('nico_sessions')) : null;
+                const parsed = JSON.parse(rawV3 || rawV2 || '{}');
                 const cleaned = {};
 
                 Object.entries(parsed).forEach(([id, sess]) => {
                     if (!sess || !Array.isArray(sess.messages)) return;
-                    const hasUserMsg = sess.messages.some(m => m && m.sender === 'user' && (m.text || '').trim());
-                    if (!hasUserMsg) return; // Descarta charlas vacías huérfanas
+                    const hasUserMsg = sess.messages.some((m) => m && m.sender === 'user' && (m.text || '').trim());
+                    if (!hasUserMsg) return;
                     cleaned[id] = {
                         title: sess.title || 'Charla guardada',
                         updatedAt: sess.updatedAt || Date.now(),
-                        messages: sess.messages.map(m => ({
+                        documents: Array.isArray(sess.documents) ? sess.documents : [],
+                        messages: sess.messages.map((m) => ({
                             sender: m.sender === 'user' ? 'user' : 'bot',
                             text: typeof m.text === 'string' ? m.text : '',
                             thumb: typeof m.thumb === 'string' ? m.thumb : '',
                             image_url: typeof m.image_url === 'string' ? m.image_url : '',
                             has_pdf: Boolean(m.has_pdf),
+                            tools_used: Array.isArray(m.tools_used) ? m.tools_used : [],
                         })),
                     };
                 });
-
-                if (rawLegacy && !rawV2) {
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
-                }
                 return cleaned;
-            } catch (err) {
-                console.warn('Error leyendo historial:', err);
+            } catch (_) {
                 return {};
             }
         }
@@ -1163,21 +1430,56 @@
             const trySave = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
             try {
                 trySave();
-            } catch (quotaErr) {
-                // Si se llena localStorage, borramos miniaturas viejas y sesiones más antiguas
+            } catch (_) {
                 const sortedIds = Object.keys(sessions).sort(
                     (a, b) => (sessions[a].updatedAt || 0) - (sessions[b].updatedAt || 0)
                 );
                 for (const oldId of sortedIds) {
                     if (oldId === activeSessionId) continue;
                     delete sessions[oldId];
-                    try {
-                        trySave();
-                        break;
-                    } catch (_) {}
+                    try { trySave(); break; } catch (_) {}
                 }
             }
             renderSessionsList();
+        }
+
+        function renderDocsWorkspaceBar() {
+            const bar = document.getElementById('docs-workspace-bar');
+            bar.innerHTML = '';
+            const docs = (activeSession && activeSession.documents) || [];
+            if (docs.length === 0) {
+                bar.classList.remove('visible');
+                return;
+            }
+
+            docs.forEach((doc, idx) => {
+                const pill = document.createElement('div');
+                pill.className = 'doc-pill';
+                const pages = doc.page_count ? ` (${doc.page_count}p)` : '';
+                const label = document.createElement('span');
+                label.textContent = `📄 ${doc.filename}${pages}`;
+                const rem = document.createElement('button');
+                rem.className = 'doc-pill-remove';
+                rem.textContent = '✕';
+                rem.title = 'Quitar documento de esta charla';
+                rem.onclick = () => {
+                    activeSession.documents.splice(idx, 1);
+                    persistSessions();
+                    renderDocsWorkspaceBar();
+                    showToast(`Se quitó "${doc.filename}" del contexto.`);
+                };
+                pill.appendChild(label);
+                pill.appendChild(rem);
+                bar.appendChild(pill);
+            });
+
+            const addBtn = document.createElement('button');
+            addBtn.className = 'doc-add-pill';
+            addBtn.textContent = '+ Sumar PDF';
+            addBtn.onclick = () => document.getElementById('file-input').click();
+            bar.appendChild(addBtn);
+
+            bar.classList.add('visible');
         }
 
         function startFreshSession(closeDrawer = false) {
@@ -1188,8 +1490,10 @@
             activeSession = {
                 title: 'Nueva Charla',
                 updatedAt: Date.now(),
-                messages: [{ sender: 'bot', text: WELCOME_TEXT }],
+                documents: [],
+                messages: [{ sender: 'bot', text: WELCOME_TEXT, isWelcome: true }],
             };
+            renderDocsWorkspaceBar();
             renderCurrentChat();
             renderSessionsList();
             if (closeDrawer) toggleSidebar(false);
@@ -1201,7 +1505,9 @@
             clearPendingAttachments();
             activeSessionId = id;
             activeSession = sessions[id];
+            if (!Array.isArray(activeSession.documents)) activeSession.documents = [];
             activeSessionPersisted = true;
+            renderDocsWorkspaceBar();
             renderCurrentChat();
             renderSessionsList();
             toggleSidebar(false);
@@ -1210,19 +1516,14 @@
         function deleteSession(id) {
             delete sessions[id];
             persistSessions();
-            if (id === activeSessionId) {
-                startFreshSession(false);
-            } else {
-                renderSessionsList();
-            }
+            if (id === activeSessionId) startFreshSession(false);
+            else renderSessionsList();
         }
 
         function toggleSidebar(forceState) {
             const sidebar = document.getElementById('sidebar');
             const overlay = document.getElementById('sidebar-overlay');
-            const shouldOpen = typeof forceState === 'boolean'
-                ? forceState
-                : !sidebar.classList.contains('open');
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : !sidebar.classList.contains('open');
             sidebar.classList.toggle('open', shouldOpen);
             overlay.classList.toggle('open', shouldOpen);
         }
@@ -1249,9 +1550,10 @@
                 item.className = `session-item ${id === activeSessionId && activeSessionPersisted ? 'active' : ''}`;
                 item.onclick = () => switchSession(id);
 
+                const docBadge = sess.documents && sess.documents.length > 0 ? `📄${sess.documents.length} ` : '';
                 const titleSpan = document.createElement('span');
                 titleSpan.className = 'session-title';
-                titleSpan.textContent = sess.title || 'Charla';
+                titleSpan.textContent = docBadge + (sess.title || 'Charla');
 
                 const delBtn = document.createElement('button');
                 delBtn.className = 'delete-session-btn';
@@ -1279,24 +1581,20 @@
                 'no recibí respuesta',
             ];
             return session.messages
-                .filter((m) => m && typeof m.text === 'string' && m.text.trim())
-                .map((m) => {
-                    const cleaned = m.text
+                .filter((m) => m && !m.isWelcome && typeof m.text === 'string' && m.text.trim())
+                .map((m) => ({
+                    role: m.sender === 'user' ? 'user' : 'assistant',
+                    content: m.text
                         .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
                         .replace(/data:[a-zA-Z0-9/+.-]+;base64,[A-Za-z0-9+/=]+/g, '')
-                        .trim();
-                    return {
-                        role: m.sender === 'user' ? 'user' : 'assistant',
-                        content: cleaned,
-                    };
-                })
+                        .trim(),
+                }))
                 .filter((m) => {
-                    if (!m.content) return false;
-                    if (/^[📷🎥📄🖼️]/.test(m.content)) return false;
+                    if (!m.content || /^[📷🎥📄🖼️]/.test(m.content)) return false;
                     const lc = m.content.toLowerCase();
                     return !errorMarkers.some((err) => lc.startsWith(err));
                 })
-                .slice(-16);
+                .slice(-20);
         }
 
         // ======================================================================
@@ -1318,9 +1616,7 @@
             }
             orb.classList.remove('speaking');
             orb.style.transform = '';
-            if (!isListening && !isSending) {
-                orbStatus.textContent = '';
-            }
+            if (!isListening && !isSending) orbStatus.textContent = '';
         }
 
         function startOrbAudioVisualizer() {
@@ -1335,9 +1631,7 @@
                     audioSourceNode.connect(audioAnalyser);
                     audioAnalyser.connect(audioCtx.destination);
                 }
-                if (audioCtx.state === 'suspended') {
-                    audioCtx.resume().catch(() => {});
-                }
+                if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
                 const freqData = new Uint8Array(audioAnalyser.frequencyBinCount);
                 const tick = () => {
                     if (audioPlayer.paused || audioPlayer.ended) {
@@ -1348,25 +1642,18 @@
                     let sum = 0;
                     for (let i = 0; i < freqData.length; i++) sum += freqData[i];
                     const avg = sum / freqData.length / 255;
-                    const scaleX = 1 + avg * 0.28;
-                    const scaleY = 1 + avg * 0.36;
-                    orb.style.transform = `scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+                    orb.style.transform = `scale(${(1 + avg * 0.28).toFixed(3)}, ${(1 + avg * 0.36).toFixed(3)})`;
                     orbAnimFrame = requestAnimationFrame(tick);
                 };
                 orbAnimFrame = requestAnimationFrame(tick);
-            } catch (_) {
-                // En caso de restricción de WebAudio, la animación CSS .speaking cubre el efecto
-            }
+            } catch (_) {}
         }
 
         function playAudioResponse(base64Audio, expectedToken) {
             if (!base64Audio || expectedToken !== playbackToken) return;
             audioPlayer.src = 'data:audio/mpeg;base64,' + base64Audio;
             audioPlayer.onplay = () => {
-                if (expectedToken !== playbackToken) {
-                    stopAudio();
-                    return;
-                }
+                if (expectedToken !== playbackToken) { stopAudio(); return; }
                 orb.classList.add('speaking');
                 orbStatus.textContent = 'Hablando · tocá el óvalo para callar';
                 startOrbAudioVisualizer();
@@ -1382,16 +1669,99 @@
                 orb.style.transform = '';
                 orbStatus.textContent = '';
             };
-            audioPlayer.play().catch((err) => {
-                console.warn('Autoplay bloqueado o error de audio:', err);
+            audioPlayer.play().catch(() => {
                 orb.classList.remove('speaking');
                 orbStatus.textContent = '';
             });
         }
 
+        async function speakTextOnDemand(text, btnEl) {
+            stopAudio();
+            const token = playbackToken;
+            const prevLabel = btnEl ? btnEl.textContent : '';
+            if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ Voz...'; }
+            try {
+                const res = await fetch('/api/tts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text }),
+                });
+                const data = await res.json();
+                if (data.audio) playAudioResponse(data.audio, token);
+                else showToast('No se pudo generar el audio.');
+            } catch (_) {
+                showToast('Error al generar audio.');
+            } finally {
+                if (btnEl) { btnEl.disabled = false; btnEl.textContent = prevLabel; }
+            }
+        }
+
         // ======================================================================
-        // CÁMARA EN VIVO, VIDEO (CON FOTOGRAMAS) Y GALERÍA
+        // MULTI-PDF / DOCUMENTOS, CÁMARA, VIDEO Y GALERÍA
         // ======================================================================
+        async function handleDocumentsSelect(event) {
+            const files = Array.from(event.target.files || []);
+            if (files.length === 0) return;
+            stopAudio();
+
+            orb.classList.add('thinking');
+            orbStatus.textContent = `Leyendo ${files.length} archivo(s)...`;
+
+            try {
+                const encodedFiles = await Promise.all(
+                    files.slice(0, 6).map(
+                        (file) =>
+                            new Promise((resolve) => {
+                                const reader = new FileReader();
+                                reader.onload = (e) => resolve({ filename: file.name, file_b64: e.target.result });
+                                reader.onerror = () => resolve(null);
+                                reader.readAsDataURL(file);
+                            })
+                    )
+                );
+
+                const validFiles = encodedFiles.filter(Boolean);
+                const res = await fetch('/api/extract-documents', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ files: validFiles }),
+                });
+
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                const docs = data.documents || [];
+
+                if (!Array.isArray(activeSession.documents)) activeSession.documents = [];
+                let addedCount = 0;
+                for (const d of docs) {
+                    // Evitar duplicados por nombre (reemplaza si sube versión actualizada)
+                    activeSession.documents = activeSession.documents.filter((x) => x.filename !== d.filename);
+                    activeSession.documents.push({
+                        filename: d.filename,
+                        page_count: d.page_count || 1,
+                        word_count: d.word_count || 0,
+                        text: d.text || '',
+                    });
+                    addedCount++;
+                }
+
+                renderDocsWorkspaceBar();
+                if (activeSessionPersisted) persistSessions();
+                showToast(
+                    addedCount === 1
+                        ? `📄 "${docs[0].filename}" listo en el contexto de la charla.`
+                        : `📄 ${addedCount} documentos cargados. Pedime comparar, resumir o armar un proyecto.`
+                );
+            } catch (err) {
+                console.error('Error subiendo documentos:', err);
+                showToast('No se pudieron leer los documentos. Probá de nuevo.');
+            } finally {
+                document.getElementById('file-input').value = '';
+                orb.classList.remove('thinking');
+                orbStatus.textContent = '';
+            }
+        }
+
         function updateAttachmentBar() {
             const bar = document.getElementById('attachment-bar');
             const thumb = document.getElementById('attach-thumb');
@@ -1413,12 +1783,6 @@
                 subEl.textContent = `${stagedVideoFrames.length} fotograma(s) extraídos para visión`;
                 editBtn.style.display = 'none';
                 bar.classList.add('visible');
-            } else if (stagedFileB64) {
-                thumb.style.display = 'none';
-                nameEl.textContent = `📄 ${stagedFilename}`;
-                subEl.textContent = 'Documento listo para leer en el servidor';
-                editBtn.style.display = 'none';
-                bar.classList.add('visible');
             } else {
                 bar.classList.remove('visible');
             }
@@ -1433,9 +1797,6 @@
                 stagedVideoPreviewUrl = '';
             }
             stagedVideoName = '';
-            stagedFileB64 = '';
-            stagedFilename = '';
-            document.getElementById('file-input').value = '';
             document.getElementById('gallery-input').value = '';
             updateAttachmentBar();
         }
@@ -1450,23 +1811,20 @@
                 videoStream.getTracks().forEach((t) => t.stop());
                 videoStream = null;
             }
-
             try {
                 videoStream = await navigator.mediaDevices.getUserMedia({
                     video: { facingMode: { ideal: currentFacingMode } },
                     audio: true,
                 });
                 video.srcObject = videoStream;
-            } catch (err) {
-                // Fallback solo video si falla el micrófono
+            } catch (_) {
                 try {
                     videoStream = await navigator.mediaDevices.getUserMedia({
                         video: { facingMode: { ideal: currentFacingMode } },
                         audio: false,
                     });
                     video.srcObject = videoStream;
-                } catch (err2) {
-                    console.error('Error cámara:', err2);
+                } catch (_) {
                     showToast('No se pudo abrir la cámara. Revisá los permisos de la app.');
                     stopLiveCamera();
                 }
@@ -1501,10 +1859,10 @@
             stopLiveCamera();
 
             clearPendingAttachments();
-            stagedImageB64 = await compressImageDataUrl(rawDataUrl, 1280, 0.84);
+            stagedImageB64 = await compressImageDataUrl(rawDataUrl, 1280, 0.85);
             stagedImageName = 'Foto de cámara';
             updateAttachmentBar();
-            showToast('Foto lista. Podés editarla o tocar Enviar.');
+            showToast('Foto lista. Podés editarla o enviarla a Nico IA.');
         }
 
         function toggleVideoRecording() {
@@ -1520,11 +1878,7 @@
             } catch (_) {
                 mediaRecorder = new MediaRecorder(videoStream);
             }
-
-            mediaRecorder.ondataavailable = (e) => {
-                if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-            };
-
+            mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
             mediaRecorder.onstop = async () => {
                 const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'video/webm' });
                 const previewUrl = URL.createObjectURL(blob);
@@ -1536,26 +1890,21 @@
                 updateAttachmentBar();
                 showToast('Video listo para analizar.');
             };
-
             mediaRecorder.start();
             isRecording = true;
             document.getElementById('rec-indicator').style.display = 'flex';
             document.getElementById('rec-video-btn').textContent = '⏹️ Parar';
-
             recSeconds = 0;
             document.getElementById('rec-timer').textContent = '00:00';
             recInterval = setInterval(() => {
                 recSeconds++;
-                const mins = String(Math.floor(recSeconds / 60)).padStart(2, '0');
-                const secs = String(recSeconds % 60).padStart(2, '0');
-                document.getElementById('rec-timer').textContent = `${mins}:${secs}`;
+                document.getElementById('rec-timer').textContent =
+                    `${String(Math.floor(recSeconds / 60)).padStart(2, '0')}:${String(recSeconds % 60).padStart(2, '0')}`;
             }, 1000);
         }
 
         function stopVideoRecording() {
-            if (mediaRecorder && isRecording) {
-                try { mediaRecorder.stop(); } catch (_) {}
-            }
+            if (mediaRecorder && isRecording) { try { mediaRecorder.stop(); } catch (_) {} }
             isRecording = false;
             clearInterval(recInterval);
             document.getElementById('rec-indicator').style.display = 'none';
@@ -1574,13 +1923,11 @@
                 vid.playsInline = true;
                 vid.src = videoUrl;
                 const frames = [];
-
                 vid.onloadedmetadata = async () => {
                     const duration = isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 1;
-                    const stamps = count === 1
-                        ? [0]
-                        : Array.from({ length: count }, (_, i) => Math.min(duration * (i / (count - 1)) * 0.9, Math.max(0, duration - 0.1)));
-
+                    const stamps = Array.from({ length: count }, (_, i) =>
+                        Math.min(duration * (i / Math.max(1, count - 1)) * 0.9, Math.max(0, duration - 0.1))
+                    );
                     for (const t of stamps) {
                         await new Promise((r) => {
                             vid.onseeked = () => {
@@ -1615,39 +1962,23 @@
                 stagedVideoFrames = frames;
                 stagedVideoName = file.name;
                 updateAttachmentBar();
-                showToast('Video cargado. Escribí tu consulta o tocá Enviar.');
+                showToast('Video cargado.');
                 return;
             }
 
             const reader = new FileReader();
             reader.onload = async (e) => {
                 clearPendingAttachments();
-                stagedImageB64 = await compressImageDataUrl(e.target.result, 1280, 0.84);
+                stagedImageB64 = await compressImageDataUrl(e.target.result, 1280, 0.85);
                 stagedImageName = file.name;
                 updateAttachmentBar();
-                showToast('Imagen cargada. Podés editarla o enviarla.');
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function handleDocumentSelect(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            stopAudio();
-
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                clearPendingAttachments();
-                stagedFileB64 = e.target.result;
-                stagedFilename = file.name;
-                updateAttachmentBar();
-                showToast(`Documento "${file.name}" adjuntado.`);
+                showToast('Foto cargada. Podés editarla o enviarla.');
             };
             reader.readAsDataURL(file);
         }
 
         // ======================================================================
-        // EDITOR RÁPIDO DE IMÁGENES (BRILLO, CONTRASTE, NITIDEZ, RECORTE, ROTACIÓN)
+        // EDITOR RÁPIDO DE IMÁGENES
         // ======================================================================
         function openImageEditorFromStaged() {
             if (!stagedImageB64) return;
@@ -1667,9 +1998,7 @@
                 resetEditorControls();
                 document.getElementById('image-editor-modal').classList.add('open');
             };
-            img.onerror = () => {
-                showToast('No se pudo cargar la imagen en el editor.');
-            };
+            img.onerror = () => showToast('No se pudo cargar la imagen en el editor.');
             img.src = srcUrl;
         }
 
@@ -1686,9 +2015,9 @@
             document.getElementById('ed-zoom').value = 100;
             editorRotation = 0;
             editorCropRatio = 'orig';
-            document.querySelectorAll('.crop-pill[data-ratio]').forEach((btn) => {
-                btn.classList.toggle('active', btn.dataset.ratio === 'orig');
-            });
+            document.querySelectorAll('.crop-pill[data-ratio]').forEach((btn) =>
+                btn.classList.toggle('active', btn.dataset.ratio === 'orig')
+            );
             renderEditedCanvas();
         }
 
@@ -1709,40 +2038,28 @@
             const imgData = ctx.getImageData(0, 0, w, h);
             const src = imgData.data;
             const out = new Uint8ClampedArray(src.length);
-            const k = (amount / 100) * 1.4; // Fuerza controlada
-
+            const k = (amount / 100) * 1.4;
             for (let y = 1; y < h - 1; y++) {
                 for (let x = 1; x < w - 1; x++) {
                     const idx = (y * w + x) * 4;
                     for (let c = 0; c < 3; c++) {
                         const center = src[idx + c];
-                        const neighbors =
-                            src[idx - 4 + c] +
-                            src[idx + 4 + c] +
-                            src[idx - w * 4 + c] +
-                            src[idx + w * 4 + c];
+                        const neighbors = src[idx - 4 + c] + src[idx + 4 + c] + src[idx - w * 4 + c] + src[idx + w * 4 + c];
                         const val = center * (1 + 4 * k) - neighbors * k;
                         out[idx + c] = val < 0 ? 0 : val > 255 ? 255 : val;
                     }
                     out[idx + 3] = src[idx + 3];
                 }
             }
-            // Copiar bordes sin modificar
             for (let x = 0; x < w; x++) {
                 const top = x * 4;
                 const bot = ((h - 1) * w + x) * 4;
-                for (let c = 0; c < 4; c++) {
-                    out[top + c] = src[top + c];
-                    out[bot + c] = src[bot + c];
-                }
+                for (let c = 0; c < 4; c++) { out[top + c] = src[top + c]; out[bot + c] = src[bot + c]; }
             }
             for (let y = 0; y < h; y++) {
                 const left = (y * w) * 4;
                 const right = (y * w + (w - 1)) * 4;
-                for (let c = 0; c < 4; c++) {
-                    out[left + c] = src[left + c];
-                    out[right + c] = src[right + c];
-                }
+                for (let c = 0; c < 4; c++) { out[left + c] = src[left + c]; out[right + c] = src[right + c]; }
             }
             imgData.data.set(out);
             ctx.putImageData(imgData, 0, 0);
@@ -1760,14 +2077,11 @@
             document.getElementById('val-sharpness').textContent = `${sharpness}%`;
             document.getElementById('val-zoom').textContent = `${(zoomPct / 100).toFixed(1)}x`;
 
-            // Paso 1: Rotar sobre un canvas intermedio
             const rad = (editorRotation * Math.PI) / 180;
             const rotSwap = editorRotation === 90 || editorRotation === 270;
             const rotW = rotSwap ? editorSourceImg.height : editorSourceImg.width;
             const rotH = rotSwap ? editorSourceImg.width : editorSourceImg.height;
-
-            const maxDim = 960;
-            const preScale = Math.min(1, maxDim / Math.max(rotW, rotH));
+            const preScale = Math.min(1, 960 / Math.max(rotW, rotH));
             const rw = Math.max(1, Math.round(rotW * preScale));
             const rh = Math.max(1, Math.round(rotH * preScale));
 
@@ -1777,11 +2091,8 @@
             const tctx = temp.getContext('2d');
             tctx.translate(rw / 2, rh / 2);
             tctx.rotate(rad);
-            const drawW = rotSwap ? rh : rw;
-            const drawH = rotSwap ? rw : rh;
-            tctx.drawImage(editorSourceImg, -drawW / 2, -drawH / 2, drawW, drawH);
+            tctx.drawImage(editorSourceImg, -(rotSwap ? rh : rw) / 2, -(rotSwap ? rw : rh) / 2, rotSwap ? rh : rw, rotSwap ? rw : rh);
 
-            // Paso 2: Calcular ventana de recorte según relación de aspecto y zoom
             let targetRatio = rw / rh;
             if (editorCropRatio === '1:1') targetRatio = 1;
             else if (editorCropRatio === '4:3') targetRatio = 4 / 3;
@@ -1790,51 +2101,37 @@
 
             let cropW = rw;
             let cropH = rw / targetRatio;
-            if (cropH > rh) {
-                cropH = rh;
-                cropW = rh * targetRatio;
-            }
+            if (cropH > rh) { cropH = rh; cropW = rh * targetRatio; }
             const zoom = zoomPct / 100;
             cropW /= zoom;
             cropH /= zoom;
-            const sx = (rw - cropW) / 2;
-            const sy = (rh - cropH) / 2;
 
-            // Paso 3: Dibujar resultado final con filtros de brillo y contraste
             const canvas = document.getElementById('editor-canvas');
             canvas.width = Math.max(1, Math.round(cropW));
             canvas.height = Math.max(1, Math.round(cropH));
             const ctx = canvas.getContext('2d');
             ctx.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
-            ctx.drawImage(temp, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+            ctx.drawImage(temp, (rw - cropW) / 2, (rh - cropH) / 2, cropW, cropH, 0, 0, canvas.width, canvas.height);
             ctx.filter = 'none';
-
-            // Paso 4: Nitidez real por convolución
-            if (sharpness > 0) {
-                applySharpenConvolution(ctx, canvas.width, canvas.height, sharpness);
-            }
+            if (sharpness > 0) applySharpenConvolution(ctx, canvas.width, canvas.height, sharpness);
         }
 
         function applyEditedImageToChat() {
-            const canvas = document.getElementById('editor-canvas');
-            const editedDataUrl = canvas.toDataURL('image/jpeg', 0.86);
+            const dataUrl = document.getElementById('editor-canvas').toDataURL('image/jpeg', 0.86);
             const cb = editorOnApplyCallback;
             closeImageEditor();
-            if (cb) cb(editedDataUrl);
+            if (cb) cb(dataUrl);
         }
 
         function saveEditedImageToDevice() {
-            const canvas = document.getElementById('editor-canvas');
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-            const filename = `NicoIA_Foto_${Date.now()}.jpg`;
-            downloadBase64OrBlob(dataUrl.split(',')[1], filename, 'image/jpeg');
+            const dataUrl = document.getElementById('editor-canvas').toDataURL('image/jpeg', 0.9);
+            downloadBase64OrBlob(dataUrl.split(',')[1], `NicoIA_Foto_${Date.now()}.jpg`, 'image/jpeg');
         }
 
         // ======================================================================
-        // DESCARGA REAL DE PDF E IMÁGENES EN ANDROID WEBVIEW + NAVEGADOR
+        // DESCARGA REAL DE PDF E IMÁGENES EN ANDROID WEBVIEW
         // ======================================================================
         function downloadBase64OrBlob(base64Content, filename, mimeType, fallbackUrl = '') {
-            // 1) Bridge nativo de Android (MainActivity.java -> MediaStore.Downloads)
             if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
                 try {
                     window.AndroidBridge.saveBase64File(base64Content, filename, mimeType);
@@ -1844,21 +2141,15 @@
                     console.error('Error en AndroidBridge:', err);
                 }
             }
-
-            // 2) Fallback HTTPS directo para WebView antiguo (DownloadManager)
             const isAndroidWebView = /; wv\)/i.test(navigator.userAgent);
             if (isAndroidWebView && fallbackUrl) {
                 window.location.href = fallbackUrl;
                 showToast('Iniciando descarga en Descargas...');
                 return;
             }
-
-            // 3) Descarga estándar en navegadores web
             const byteChars = atob(base64Content);
             const byteNumbers = new Array(byteChars.length);
-            for (let i = 0; i < byteChars.length; i++) {
-                byteNumbers[i] = byteChars.charCodeAt(i);
-            }
+            for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
             const blob = new Blob([new Uint8Array(byteNumbers)], { type: mimeType });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1872,18 +2163,17 @@
         }
 
         async function triggerPdfDownloadFromServer(textContent, btnEl) {
-            const originalLabel = btnEl ? btnEl.textContent : '';
-            if (btnEl) {
-                btnEl.disabled = true;
-                btnEl.textContent = '⏳ Generando PDF...';
-            }
+            const prev = btnEl ? btnEl.textContent : '';
+            if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ PDF...'; }
             try {
                 const res = await fetch('/api/download-pdf', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         content: textContent,
-                        title: 'Informe y Resumen - Nico IA',
+                        title: activeSession && activeSession.title !== 'Nueva Charla'
+                            ? `${activeSession.title} - Nico IA`
+                            : 'Informe y Proyecto - Nico IA',
                         format: 'base64',
                     }),
                 });
@@ -1895,14 +2185,10 @@
                     'application/pdf',
                     payload.download_url || ''
                 );
-            } catch (err) {
-                console.error('Error descargando PDF:', err);
-                showToast('No se pudo descargar el PDF. Probá de nuevo.');
+            } catch (_) {
+                showToast('No se pudo generar el PDF. Probá de nuevo.');
             } finally {
-                if (btnEl) {
-                    btnEl.disabled = false;
-                    btnEl.textContent = originalLabel;
-                }
+                if (btnEl) { btnEl.disabled = false; btnEl.textContent = prev; }
             }
         }
 
@@ -1922,8 +2208,27 @@
         }
 
         // ======================================================================
-        // RENDER DE MENSAJES Y CHAT
+        // RENDER DE CHAT Y SUGERENCIAS RÁPIDAS
         // ======================================================================
+        function renderQuickPrompts(container) {
+            const chipsWrap = document.createElement('div');
+            chipsWrap.className = 'quick-prompts';
+            const presets = [
+                { label: '🌤️ Clima hoy', action: () => { inputField.value = '¿Cómo está el clima hoy acá?'; sendMessage(); } },
+                { label: '💵 Dólar blue hoy', action: () => { inputField.value = '¿Cuánto está el dólar blue hoy en Argentina?'; sendMessage(); } },
+                { label: '📄 Subir PDFs', action: () => document.getElementById('file-input').click() },
+                { label: '🎨 Crear imagen', action: () => { inputField.value = 'Generame una imagen de un mate argentino mirando las estrellas'; sendMessage(); } },
+            ];
+            presets.forEach((p) => {
+                const btn = document.createElement('button');
+                btn.className = 'quick-chip';
+                btn.textContent = p.label;
+                btn.onclick = p.action;
+                chipsWrap.appendChild(btn);
+            });
+            container.appendChild(chipsWrap);
+        }
+
         function renderCurrentChat() {
             const container = document.getElementById('chat-container');
             container.innerHTML = '';
@@ -1935,8 +2240,13 @@
                     videoUrl: msg.videoUrl || '',
                     generatedImgUrl: msg.image_url || '',
                     hasPdf: Boolean(msg.has_pdf),
+                    isWelcome: Boolean(msg.isWelcome),
+                    toolsUsed: msg.tools_used || [],
                 });
             });
+            if (activeSession.messages.length === 1 && activeSession.messages[0].isWelcome) {
+                renderQuickPrompts(container);
+            }
         }
 
         function attachGeneratedImageBlock(container, imgUrl) {
@@ -1972,7 +2282,7 @@
 
                 const saveBtn = document.createElement('button');
                 saveBtn.className = 'msg-action-btn primary';
-                saveBtn.textContent = '💾 Guardar';
+                saveBtn.textContent = '💾 Descargar imagen';
                 saveBtn.onclick = () => saveGeneratedImageUrl(imgUrl);
 
                 actions.appendChild(editBtn);
@@ -2012,16 +2322,16 @@
             const displayText = match ? text.replace(imgRegex, '').trim() : (text || '');
 
             if (className === 'bot-message') {
-                messageDiv.innerHTML = formatMessageHtml(displayText);
+                const bodyDiv = document.createElement('div');
+                renderMarkdownIntoElement(bodyDiv, displayText);
+                messageDiv.appendChild(bodyDiv);
             } else {
                 const textEl = document.createElement('div');
                 textEl.textContent = displayText;
                 messageDiv.appendChild(textEl);
             }
 
-            if (finalImgUrl) {
-                attachGeneratedImageBlock(messageDiv, finalImgUrl);
-            }
+            if (finalImgUrl) attachGeneratedImageBlock(messageDiv, finalImgUrl);
 
             if (opts.imgData) {
                 const imgEl = document.createElement('img');
@@ -2040,14 +2350,50 @@
                 messageDiv.appendChild(vidEl);
             }
 
-            if (opts.hasPdf) {
+            // Badges de herramientas utilizadas
+            if (className === 'bot-message' && Array.isArray(opts.toolsUsed) && opts.toolsUsed.length > 0) {
+                const labels = {
+                    get_weather: '🌤️ Clima en vivo',
+                    web_search: '🌐 Web en vivo',
+                    vision: '👁️ Visión',
+                    calculate_math: '🧮 Cálculo exacto',
+                    generate_image: '🎨 Imagen IA',
+                };
+                const badgeRow = document.createElement('div');
+                badgeRow.className = 'tool-badges';
+                [...new Set(opts.toolsUsed)].forEach((t) => {
+                    if (!labels[t]) return;
+                    const b = document.createElement('span');
+                    b.className = 'tool-badge';
+                    b.textContent = labels[t];
+                    badgeRow.appendChild(b);
+                });
+                if (badgeRow.children.length > 0) messageDiv.appendChild(badgeRow);
+            }
+
+            // Barra de acciones de respuesta (Copiar, Escuchar, Descargar PDF)
+            if (className === 'bot-message' && !opts.isWelcome && !opts.isLoading && displayText && !finalImgUrl) {
                 const actions = document.createElement('div');
                 actions.className = 'msg-actions';
-                const btn = document.createElement('button');
-                btn.className = 'msg-action-btn primary';
-                btn.textContent = '📄 Descargar Informe PDF';
-                btn.onclick = () => triggerPdfDownloadFromServer(displayText || text, btn);
-                actions.appendChild(btn);
+
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'msg-action-btn';
+                copyBtn.textContent = '📋 Copiar';
+                copyBtn.onclick = () => copyTextToClipboard(displayText, 'Respuesta copiada');
+                actions.appendChild(copyBtn);
+
+                const listenBtn = document.createElement('button');
+                listenBtn.className = 'msg-action-btn';
+                listenBtn.textContent = '🔊 Escuchar';
+                listenBtn.onclick = () => speakTextOnDemand(displayText, listenBtn);
+                actions.appendChild(listenBtn);
+
+                const pdfBtn = document.createElement('button');
+                pdfBtn.className = opts.hasPdf ? 'msg-action-btn primary' : 'msg-action-btn';
+                pdfBtn.textContent = '📄 PDF';
+                pdfBtn.onclick = () => triggerPdfDownloadFromServer(displayText, pdfBtn);
+                actions.appendChild(pdfBtn);
+
                 messageDiv.appendChild(actions);
             }
 
@@ -2057,47 +2403,46 @@
         }
 
         // ======================================================================
-        // ENVÍO DE MENSAJES AL BACKEND
+        // ENVÍO DE MENSAJES AL BACKEND CON INDICADORES DE ESTADO INTELIGENTES
         // ======================================================================
+        function detectSmartStatusLabel(message, hasImage, hasDocs) {
+            if (hasImage) return '👁️ Analizando imagen con visión...';
+            const lc = message.toLowerCase();
+            if (/clima|temperatura|llueve|lluvia|pron[oó]stico|grados/.test(lc)) return '🌤️ Consultando clima en tiempo real...';
+            if (/dibuj|genera.*imagen|crea.*imagen|hace.*imagen|foto de/.test(lc)) return '🎨 Generando imagen...';
+            if (/d[oó]lar|noticias|partido|gan[oó]|precio|cotizaci[oó]n|buscar/.test(lc)) return '🌐 Buscando información en vivo...';
+            if (hasDocs) return '📄 Analizando tus documentos...';
+            return '✨ Pensando...';
+        }
+
         async function sendMessage() {
             if (isSending) return;
 
             let message = inputField.value.trim();
-            if (!message && !stagedImageB64 && stagedVideoFrames.length === 0 && !stagedFileB64) return;
+            const activeDocs = (activeSession && activeSession.documents) || [];
+            if (!message && !stagedImageB64 && stagedVideoFrames.length === 0 && activeDocs.length === 0) return;
 
-            if (!message && stagedFileB64) {
-                message = `Hacé un resumen claro del archivo ${stagedFilename} y dejalo listo para descargar en PDF.`;
-            } else if (!message && stagedImageB64) {
-                message = 'Analizá esta foto y contame qué ves.';
-            } else if (!message && stagedVideoFrames.length > 0) {
-                message = 'Analizá este video y decime qué se observa.';
-            }
+            if (!message && stagedImageB64) message = 'Analizá esta foto y decime qué ves.';
+            else if (!message && stagedVideoFrames.length > 0) message = 'Analizá este video y decime qué se observa.';
+            else if (!message && activeDocs.length > 0) message = 'Hacé un resumen claro y estructurado de los documentos cargados.';
 
-            // Cortar audio instantáneamente al enviar
             stopAudio();
             const requestToken = playbackToken;
 
-            // Capturar historial limpio ANTES de agregar el mensaje actual (evita duplicados)
+            // Quitar chips de bienvenida al comenzar la conversación
+            document.querySelectorAll('.quick-prompts').forEach((el) => el.remove());
+
             const cleanHistory = buildCleanHistoryForBackend(activeSession);
 
-            // Capturar adjuntos antes de limpiar la barra
             const imageToSend = stagedImageB64;
             const videoFramesToSend = [...stagedVideoFrames];
             const videoPreviewForUI = stagedVideoPreviewUrl;
-            const fileToSend = stagedFileB64;
-            const filenameToSend = stagedFilename;
 
-            // Miniatura liviana para guardar en localStorage sin reventar la cuota
             const savedThumb = imageToSend
                 ? await compressImageDataUrl(imageToSend, 320, 0.65)
                 : (videoFramesToSend[0] ? await compressImageDataUrl(videoFramesToSend[0], 320, 0.6) : '');
 
-            const userMsgObj = {
-                sender: 'user',
-                text: message,
-                thumb: savedThumb,
-            };
-            activeSession.messages.push(userMsgObj);
+            activeSession.messages.push({ sender: 'user', text: message, thumb: savedThumb });
             activeSession.updatedAt = Date.now();
             if (activeSession.title === 'Nueva Charla') {
                 activeSession.title = message.length > 28 ? message.slice(0, 28) + '…' : message;
@@ -2105,32 +2450,35 @@
             activeSessionPersisted = true;
             persistSessions();
 
-            appendMessageToUI(message, 'user-message', {
-                imgData: imageToSend,
-                videoUrl: videoPreviewForUI,
-            });
+            appendMessageToUI(message, 'user-message', { imgData: imageToSend, videoUrl: videoPreviewForUI });
 
-            // Resetear UI de entrada (no revocar videoPreviewForUI porque se muestra en el chat actual)
             stagedVideoPreviewUrl = '';
             clearPendingAttachments();
             inputField.value = '';
 
             isSending = true;
             sendBtn.disabled = true;
+            const smartLabel = detectSmartStatusLabel(message, Boolean(imageToSend || videoFramesToSend.length), activeDocs.length > 0);
             orb.classList.add('thinking');
-            orbStatus.textContent = 'Pensando...';
+            orbStatus.textContent = smartLabel;
 
-            const loadingDiv = appendMessageToUI('Pensando...', 'bot-message');
+            const loadingDiv = appendMessageToUI(smartLabel, 'bot-message', { isLoading: true });
+            const coldStartTimer = setTimeout(() => {
+                if (isSending) {
+                    orbStatus.textContent = '⏳ Despertando servidor en Render...';
+                    loadingDiv.textContent = '⏳ Despertando servidor en Render (puede tardar unos segundos la primera vez)...';
+                }
+            }, 6000);
 
             try {
                 const payload = {
                     message,
                     location: userLocation,
                     coords: userCoords,
+                    voice_enabled: voiceEnabled,
                     image: imageToSend || '',
                     images: videoFramesToSend.length > 0 ? videoFramesToSend : [],
-                    file_b64: fileToSend || '',
-                    filename: filenameToSend || '',
+                    documents: activeDocs.map((d) => ({ filename: d.filename, page_count: d.page_count, text: d.text })),
                     session_id: activeSessionId,
                     history: cleanHistory,
                 };
@@ -2141,14 +2489,17 @@
                     body: JSON.stringify(payload),
                 });
 
+                clearTimeout(coldStartTimer);
                 const data = await response.json();
                 const botReply = data.reply || data.response || 'No recibí respuesta.';
                 const generatedImgUrl = data.image_url || '';
+                const toolsUsed = Array.isArray(data.tools_used) ? data.tools_used : [];
 
                 loadingDiv.remove();
                 appendMessageToUI(botReply, 'bot-message', {
                     generatedImgUrl,
                     hasPdf: Boolean(data.has_pdf),
+                    toolsUsed,
                 });
 
                 activeSession.messages.push({
@@ -2156,6 +2507,7 @@
                     text: botReply,
                     image_url: generatedImgUrl,
                     has_pdf: Boolean(data.has_pdf),
+                    tools_used: toolsUsed,
                 });
                 activeSession.updatedAt = Date.now();
                 persistSessions();
@@ -2163,10 +2515,11 @@
                 orb.classList.remove('thinking');
                 orbStatus.textContent = '';
 
-                if (data.audio) {
+                if (voiceEnabled && data.audio) {
                     playAudioResponse(data.audio, requestToken);
                 }
             } catch (error) {
+                clearTimeout(coldStartTimer);
                 console.error('Error /api/chat:', error);
                 loadingDiv.textContent = 'Error de conexión con el servidor. Revisá tu internet e intentá de nuevo.';
                 orb.classList.remove('thinking');
@@ -2178,7 +2531,7 @@
         }
 
         // ======================================================================
-        // RECONOCIMIENTO DE VOZ (MICRÓFONO)
+        // MICRÓFONO (SPEECH RECOGNITION es-AR)
         // ======================================================================
         function toggleSpeechRecognition() {
             stopAudio();
@@ -2187,7 +2540,6 @@
                 showToast('Tu dispositivo no soporta dictado por voz en el navegador.');
                 return;
             }
-
             if (isListening && recognition) {
                 recognition.stop();
                 return;
@@ -2199,42 +2551,30 @@
             recognition.maxAlternatives = 1;
 
             const micBtn = document.getElementById('mic-btn');
-
             recognition.onstart = () => {
                 isListening = true;
                 micBtn.classList.add('active');
                 orb.classList.add('listening');
-                orbStatus.textContent = 'Escuchando...';
+                orbStatus.textContent = '🎙️ Escuchando...';
             };
-
             recognition.onresult = (event) => {
-                const transcript = event.results[0][0].transcript;
-                inputField.value = transcript;
+                inputField.value = event.results[0][0].transcript;
                 sendMessage();
             };
-
             recognition.onerror = (e) => {
                 isListening = false;
                 micBtn.classList.remove('active');
                 orb.classList.remove('listening');
                 orbStatus.textContent = '';
-                if (e.error === 'not-allowed') {
-                    showToast('Permiso de micrófono denegado.');
-                }
+                if (e.error === 'not-allowed') showToast('Permiso de micrófono denegado.');
             };
-
             recognition.onend = () => {
                 isListening = false;
                 micBtn.classList.remove('active');
                 orb.classList.remove('listening');
                 if (!isSending && audioPlayer.paused) orbStatus.textContent = '';
             };
-
-            try {
-                recognition.start();
-            } catch (_) {
-                showToast('No se pudo activar el micrófono.');
-            }
+            try { recognition.start(); } catch (_) { showToast('No se pudo activar el micrófono.'); }
         }
 
         // ======================================================================
@@ -2254,9 +2594,10 @@
             }
         });
 
-        // Al abrir la APK, siempre inicia en una charla nueva y limpia
+        updateVoiceToggleUI();
         initGeolocation();
         startFreshSession(false);
+        warmupServer();
     </script>
 </body>
 </html>
