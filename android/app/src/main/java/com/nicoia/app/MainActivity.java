@@ -1,4 +1,4 @@
-package com.example.nicoia; // Reemplazar por el package real de tu proyecto en Android Studio
+package com.nicoia.app;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
@@ -48,8 +48,8 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
-    // URL de tu backend desplegado en Render (actualizar si tu subdominio es distinto)
-    private static final String APP_URL = "https://nico-ia-backend.onrender.com";
+    // URL real del backend desplegado en Render
+    private static final String APP_URL = "https://nico-ia-1.onrender.com";
     private static final int PERMISSION_REQUEST_CODE = 1001;
 
     private WebView webView;
@@ -83,7 +83,6 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Creamos el WebView programáticamente para no depender de un XML específico
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#0b0e14"));
         setContentView(webView);
@@ -114,7 +113,6 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        // En Android 9 o inferior, WRITE_EXTERNAL_STORAGE es necesario para Descargas
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                     != PackageManager.PERMISSION_GRANTED) {
@@ -147,7 +145,7 @@ public class MainActivity extends AppCompatActivity {
         settings.setDisplayZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
-        // Crítico: permite reproducir automáticamente el audio MP3 de edge-tts sin bloqueo del WebView
+        // Permite reproducir automáticamente el audio MP3 de edge-tts sin bloqueo del WebView
         settings.setMediaPlaybackRequiresUserGesture(false);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -166,9 +164,8 @@ public class MainActivity extends AppCompatActivity {
                 String host = uri.getHost();
                 Uri appUri = Uri.parse(APP_URL);
                 if (host != null && appUri.getHost() != null && host.equalsIgnoreCase(appUri.getHost())) {
-                    return false; // Mantener navegación interna dentro de la app
+                    return false;
                 }
-                // Enlaces externos se abren en el navegador del teléfono
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 } catch (Exception ignored) {
@@ -245,10 +242,8 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Respaldo para descargas directas HTTPS (GET /api/download-pdf/{token})
         webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
             if (url == null || url.startsWith("blob:") || url.startsWith("data:")) {
-                // Las descargas Base64/Blob se manejan vía AndroidBridge.saveBase64File
                 return;
             }
             try {
@@ -371,9 +366,6 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
-    // ==========================================================================
-    // BRIDGE NATIVO PARA GUARDAR PDFs E IMÁGENES EN LA CARPETA DESCARGAS
-    // ==========================================================================
     private class AndroidBridge {
         private final Context context;
 
