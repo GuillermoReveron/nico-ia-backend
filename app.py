@@ -10,7 +10,7 @@ import secrets
 import time
 import unicodedata
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as xml_escape
 import zoneinfo
@@ -39,15 +39,17 @@ logging.basicConfig(
 )
 logger = logging.getLogger("nico_ia")
 
-GROQ_API_KEY = (os.getenv("GROQ_API_KEY") or "").strip()
+_groq_env = (os.getenv("GROQ_API_KEY") or "").strip()
+_gemini_legacy_env = (os.getenv("GEMINI_API_KEY") or "").strip()
+GROQ_API_KEY = _groq_env or _gemini_legacy_env
+GROQ_KEY_SOURCE = "GROQ_API_KEY" if _groq_env else ("GEMINI_API_KEY_FALLBACK" if _gemini_legacy_env else "MISSING")
+
 TAVILY_API_KEY = (os.getenv("TAVILY_API_KEY") or "").strip()
 POLLINATIONS_API_KEY = (os.getenv("POLLINATIONS_API_KEY") or "").strip()
 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 # Modelos Groq vigentes (con cadena de fallback automática si un modelo se deprecia o satura).
-# Nota: llama-3.3-70b-versatile pasó a ser solo Enterprise en Groq en agosto 2026;
-# si se define GROQ_MODEL en Render se intenta primero y se hace fallback automático.
 _env_text_model = (os.getenv("GROQ_MODEL") or "").strip()
 TEXT_MODEL_CHAIN: List[str] = [
     m
@@ -60,7 +62,6 @@ TEXT_MODEL_CHAIN: List[str] = [
     ]
     if m
 ]
-# Eliminar duplicados preservando orden
 TEXT_MODEL_CHAIN = list(dict.fromkeys(TEXT_MODEL_CHAIN))
 
 _env_vision_model = (os.getenv("GROQ_VISION_MODEL") or "").strip()
@@ -79,9 +80,32 @@ VISION_MODEL_CHAIN: List[str] = list(
 DEFAULT_LOCATION_NAME = "Benito Juárez, Provincia de Buenos Aires, Argentina"
 DEFAULT_LAT = -37.6746
 DEFAULT_LON = -59.8007
-ARG_TZ = zoneinfo.ZoneInfo("America/Argentina/Buenos_Aires")
+try:
+    ARG_TZ = zoneinfo.ZoneInfo("America/Argentina/Buenos_Aires")
+except Exception:
+    ARG_TZ = timezone(timedelta(hours=-3))
 
 tavily_client = TavilyClient(api_key=TAVILY_API_KEY) if TAVILY_API_KEY else None
+
+# Diagnóstico en memoria (nunca almacena ni expone API keys)
+DIAG_STATE: Dict[str, Any] = {
+    "started_at": datetime.now(ARG_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+    "last_model_used": None,
+    "last_error": None,
+    "recent_events": [],
+}
+
+
+def record_diag_event(event: str, detail: str = "") -> None:
+    entry = {
+        "time": datetime.now(ARG_TZ).strftime("%H:%M:%S"),
+        "event": event,
+        "detail": (detail or "")[:300],
+    }
+    DIAG_STATE["recent_events"].append(entry)
+    DIAG_STATE["recent_events"] = DIAG_STATE["recent_events"][-10:]
+    if event.startswith("error"):
+        DIAG_STATE["last_error"] = entry
 
 # Cache temporal en memoria para descargas directas GET /api/download-pdf/{token}
 PDF_CACHE: Dict[str, Tuple[float, str, bytes]] = {}
@@ -886,20 +910,25 @@ async def call_groq_chat(
             except httpx.TimeoutException:
                 last_error = f"Timeout con modelo {model}"
                 logger.warning(last_error)
+                record_diag_event("error_groq_timeout", last_error)
                 continue
             except Exception as exc:
                 last_error = f"Error de red con {model}: {exc}"
                 logger.warning(last_error)
+                record_diag_event("error_groq_network", last_error)
                 continue
 
             if resp.status_code == 200:
                 data = resp.json()
                 choice_msg = (data.get("choices") or [{}])[0].get("message") or {}
                 logger.info("Groq OK con modelo %s", model)
+                DIAG_STATE["last_model_used"] = model
+                record_diag_event("groq_ok", f"model={model}")
                 return choice_msg, model, None
 
             body_text = resp.text[:400]
             logger.warning("Groq HTTP %s con modelo %s: %s", resp.status_code, model, body_text)
+            record_diag_event("error_groq_http", f"model={model} status={resp.status_code} body={body_text[:200]}")
 
             if resp.status_code == 401:
                 return None, None, "auth_error"
@@ -917,10 +946,11 @@ async def call_groq_chat(
                 retry_resp = await client.post(GROQ_API_URL, json=retry_payload, headers=headers)
                 if retry_resp.status_code == 200:
                     choice_msg = (retry_resp.json().get("choices") or [{}])[0].get("message") or {}
+                    DIAG_STATE["last_model_used"] = model
+                    record_diag_event("groq_ok_retry_no_tools", f"model={model}")
                     return choice_msg, model, None
 
             last_error = f"HTTP {resp.status_code}"
-            # 400 model_decommissioned / 404 model_not_found / 429 rate limit / 5xx -> probar siguiente modelo
             continue
 
     return None, None, last_error
@@ -1085,11 +1115,31 @@ async def health_check():
     return {
         "status": "ok",
         "service": "nico-ia-backend",
+        "version": "2.0.1",
         "groq_configured": bool(GROQ_API_KEY),
+        "groq_key_source": GROQ_KEY_SOURCE,
         "tavily_configured": bool(TAVILY_API_KEY),
         "text_models": TEXT_MODEL_CHAIN,
         "vision_models": VISION_MODEL_CHAIN,
         "arg_time": datetime.now(ARG_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+@app.get("/api/debug-status")
+async def debug_status():
+    """Diagnóstico seguro para Render (nunca expone valores de API keys)."""
+    return {
+        "status": "ok",
+        "version": "2.0.1",
+        "groq_configured": bool(GROQ_API_KEY),
+        "groq_key_source": GROQ_KEY_SOURCE,
+        "tavily_configured": bool(TAVILY_API_KEY),
+        "text_models": TEXT_MODEL_CHAIN,
+        "vision_models": VISION_MODEL_CHAIN,
+        "started_at": DIAG_STATE["started_at"],
+        "last_model_used": DIAG_STATE["last_model_used"],
+        "last_error": DIAG_STATE["last_error"],
+        "recent_events": DIAG_STATE["recent_events"],
     }
 
 
